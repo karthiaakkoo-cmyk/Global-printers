@@ -19,7 +19,7 @@
                     <span class="cp-chip"><b class="jc-dot"></b>{{ card.get_status_display }}</span>
                     <span class="cp-chip">{{ card.order_short }}</span>
                     <span class="cp-chip">{{ card.get_processing_type_display }}</span>
-                    {% if card.stage == 'inward' %}<a class="cp-chip jc-late" href="{% url 'erp:inward_create' %}?card={{ card.pk }}">{% include 'erp/partials/icon.html' with name='box' %}Waiting for customer material · + Inward</a>{% elif card.stage == 'issue' %}<a class="cp-chip jc-late" href="{% url 'erp:issue_desk' %}">{% include 'erp/partials/icon.html' with name='list' %}Waiting for material issue</a>{% endif %}
+                    {% if card.stage == 'inward' or card.stage == 'issue' or card.stage == 'designed' %}<a class="cp-chip jc-late" href="{% if card.stage == 'designed' %}{% url 'erp:jobcard_list' %}{% else %}{% url 'erp:inward_list' %}{% endif %}">{% include 'erp/partials/icon.html' with name='box' %}{{ card.get_stage_display }}</a>{% endif %}
                     {% if card.billed_at %}<span class="cp-chip">{% include 'erp/partials/icon.html' with name='file' %}Billed{% if card.bill_no %} · {{ card.bill_no }}{% endif %}</span>{% elif card.stage == 'delivered' %}<a class="cp-chip" href="{% url 'erp:bill_desk' %}">{% include 'erp/partials/icon.html' with name='file' %}To bill</a>{% endif %}
                     <span class="cp-chip">{% include 'erp/partials/icon.html' with name='gear' %}{{ card.machine|default_if_none:"-" }}</span>
                     <span class="cp-chip">{% include 'erp/partials/icon.html' with name='user' %}{{ card.operator|default_if_none:"-" }}</span>

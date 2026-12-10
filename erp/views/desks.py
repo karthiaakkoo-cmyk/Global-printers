@@ -127,8 +127,8 @@ def _check_proof(f):
 
 @staff_required
 def designer_action(request, pk):
-    """POST action=save (design status, designer, proof) / done (Approved -> Ready to print).
-    Saving Approved or Re-print also sends the job to Printing."""
+    """POST action=save (design status, designer, proof) / done (Approved).
+    Approved or Re-print -> Design approved: the Job cards list then shows "Send to printing"."""
     if request.method != 'POST':
         return redirect('erp:designer_desk')
     card = get_object_or_404(JobCard, pk=pk)
@@ -162,7 +162,7 @@ def designer_action(request, pk):
         messages.error(request, 'Unknown action.')
         return _back(request, 'erp:designer_desk')
     if card.design_status in JobCard.DESIGN_OK:
-        card.stage = JobCard.READY
+        card.stage = JobCard.DESIGNED
         card.design_by = request.user
         card.design_done_at = timezone.now()
         if not card.designer_id:
@@ -172,8 +172,8 @@ def designer_action(request, pk):
         messages.success(request, f'{card.card_no}: saved ({card.get_design_status_display()}).')
     card.save(update_fields=list(dict.fromkeys(fields)))
     if card.design_status in JobCard.DESIGN_OK:
-        where = 'Printing'
-        messages.success(request, f'{card.card_no}: design {card.get_design_status_display().lower()}, sent to {where}.')
+        messages.success(request, f'{card.card_no}: design {card.get_design_status_display().lower()}. '
+                                  f'Send it to printing from the Job cards list.')
     return _back(request, 'erp:designer_desk')
 
 

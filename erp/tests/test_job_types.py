@@ -13,7 +13,7 @@ class JobTypeTests(TestCase):
         self.user = User.objects.create_user('ravi', password='Str0ng-Pass-123', is_staff=True)
         UserProfile.objects.create(user=self.user, mobile='98260 45124', permission=UserProfile.FULL)
         self.client.force_login(self.user)
-        JobCard.objects.filter(stage=JobCard.ISSUE).update(stage=JobCard.DESIGNING)   # material issued
+        JobCard.objects.filter(stage=JobCard.INWARD).update(stage=JobCard.DESIGNING)   # material approved
         self.card = JobCard.objects.filter(status=JobCard.PLANNED, stage=JobCard.DESIGNING).first()
 
     def test_list_and_create_page(self):
@@ -29,7 +29,7 @@ class JobTypeTests(TestCase):
         self.card.job_kind = JobType.objects.get(name='Repeat job (old design)')      # design Inactive
         self.card.save()
         self.card.refresh_from_db()
-        self.assertEqual((self.card.stage, self.card.design_status), (JobCard.READY, JobCard.D_APPROVED))
+        self.assertEqual((self.card.stage, self.card.design_status), (JobCard.DESIGNED, JobCard.D_APPROVED))
 
     def test_cut_card_skips_binding_and_packing(self):
         jt = JobType.objects.create(name='Loose sheets', binding=False, packing=False)

@@ -3,7 +3,7 @@
 
 {% block title %}Material issue{% endblock %}
 {% block heading %}Material issue{% endblock %}
-{% block subheading %}With material jobs waiting for paper / plate / ink. When everything is issued the card goes to the Designer{% endblock %}
+{% block subheading %}With material jobs waiting for paper / plate / ink. Issue the material, then approve it here: the job goes to the Designer{% endblock %}
 
 {% block content %}
 {% include 'erp/partials/summary_cards.html' with cards=summary %}
@@ -33,6 +33,37 @@
                 </tr>
             {% empty %}
                 <tr><td colspan="8" class="empty">No job is waiting for material.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-head"><h2 class="panel-title">Material issued, waiting approval</h2></div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Card no.</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>Needed by</th><th>Materials issued</th><th></th></tr></thead>
+            <tbody>
+            {% for c in to_approve %}
+                <tr>
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td>{{ c.customer.name }}</td>
+                    <td>{{ c.job }}</td>
+                    <td class="num">{{ c.planned_qty|inr }}</td>
+                    <td class="nowrap">{{ c.needed_by|date:"d-M-Y"|default:"-" }}</td>
+                    <td>{% for m in c.req_rows %}<span class="mi-chip">{{ m.item.description }}: <b>{{ m.issued_qty|floatformat:"-2" }}</b> {{ m.item.unit }}</span>{% endfor %}</td>
+                    <td class="nowrap">
+                        {% if can_edit %}
+                        <form method="post" action="{% url 'erp:card_material_approve' c.pk %}" class="inline-form">
+                            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-accent btn-sm">Approve</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7" class="empty">Nothing to approve. Issue the material above first.</td></tr>
             {% endfor %}
             </tbody>
         </table>

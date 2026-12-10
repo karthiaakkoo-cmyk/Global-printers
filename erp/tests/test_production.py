@@ -393,27 +393,47 @@ class JobFlowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(CustomerInward.objects.exists())
 
-    def test_with_material_waits_for_issue_then_printing(self):
+    def test_with_material_inward_issue_approve_design_send(self):
         from ..models import JobMaterial, StockItem, StockMovement
         card = self._card('Flow C', 'with')
-        self.assertEqual(card.stage, JobCard.ISSUE)                 # material issue first
+        self.assertEqual(card.stage, JobCard.INWARD)                # every new card: Inward page first
+        self.assertIn(card.card_no, self.client.get(reverse('erp:inward_list')).content.decode())
         self.assertNotIn(card, list(self.client.get(reverse('erp:designer_desk')).context['page']))
         item = StockItem.objects.filter(keep_stock=True).first()
         StockMovement.objects.create(date=date(2026, 11, 1), movement=StockMovement.INWARD, item=item, qty=1000)
         m = JobMaterial.objects.create(card=card, item=item, qty=5)
         self.assertIn(card.card_no, self.client.get(reverse('erp:issue_desk')).content.decode())
+        approve = reverse('erp:card_material_approve', args=[card.pk])
+        self.client.post(approve)                                   # not issued yet: refused
+        card.refresh_from_db()
+        self.assertEqual(card.stage, JobCard.INWARD)
         back = reverse('erp:issue_desk')
         response = self.client.post(reverse('erp:jobcard_material', args=[card.pk, m.pk]), {'action': 'issue', 'next': back})
         self.assertRedirects(response, back, fetch_redirect_response=False)
         card.refresh_from_db()
-        self.assertEqual(card.stage, JobCard.DESIGNING)             # issued -> Designer
+        self.assertEqual(card.stage, JobCard.ISSUE)                 # issued -> waiting approval
+        desk = self.client.get(reverse('erp:issue_desk'))
+        self.assertIn(card, desk.context['to_approve'])             # Approve on the Material issue page
+        self.assertContains(desk, reverse('erp:card_material_approve', args=[card.pk]))
+        self.assertContains(self.client.get(reverse('erp:jobcard_list')), 'Issued, waiting approval')
         # undo the issue -> waits again
         self.client.post(reverse('erp:jobcard_material', args=[card.pk, m.pk]), {'action': 'undo'})
         card.refresh_from_db()
-        self.assertEqual(card.stage, JobCard.ISSUE)
-        # issue again, design done -> Printing
+        self.assertEqual(card.stage, JobCard.INWARD)
+        # issue again, approve -> Designer
         self.client.post(reverse('erp:jobcard_material', args=[card.pk, m.pk]), {'action': 'issue'})
+        self.client.post(approve)
+        card.refresh_from_db()
+        self.assertEqual((card.stage, card.material_ok_by), (JobCard.DESIGNING, self.user))
+        self.assertIn(card, list(self.client.get(reverse('erp:designer_desk')).context['page']))
+        # design approved -> list shows it + Send to printing
         self.client.post(reverse('erp:designer_action', args=[card.pk]), {'action': 'done'})
+        card.refresh_from_db()
+        self.assertEqual(card.stage, JobCard.DESIGNED)
+        page = self.client.get(reverse('erp:jobcard_list')).content.decode()
+        self.assertIn('Send to printing', page)
+        self.assertIn(reverse('erp:jobcard_send_printing', args=[card.pk]), page)
+        self.client.post(reverse('erp:jobcard_send_printing', args=[card.pk]))
         card.refresh_from_db()
         self.assertEqual(card.stage, JobCard.READY)
 
@@ -421,7 +441,10 @@ class JobFlowTests(TestCase):
         card = self._card('Flow D', 'with')
         card.save()
         card.refresh_from_db()
-        self.assertEqual(card.stage, JobCard.ISSUE)                 # no requirement yet -> still waiting
+        self.assertEqual(card.stage, JobCard.INWARD)                # no requirement yet -> still waiting
+        self.client.post(reverse('erp:jobcard_send_printing', args=[card.pk]))   # not designed: refused
+        card.refresh_from_db()
+        self.assertEqual(card.stage, JobCard.INWARD)
 
     def test_to_bill(self):
         card = self._card('Flow E', 'with')
@@ -495,7 +518,7 @@ class MaterialRequirementIssueTests(TestCase):
         self._req(b, [{'item': self.item.pk, 'qty': '50'}])
         for c in (a, b):     # waiting for issue
             c.refresh_from_db()
-            self.assertEqual(c.stage, JobCard.ISSUE)
+            self.assertEqual(c.stage, JobCard.INWARD)
         ma, mb = a.materials.get(), b.materials.get()
         url = reverse('erp:material_issue_create')
         page = self.client.get(url + f'?cards={a.pk},{b.pk}').content.decode()
@@ -511,16 +534,16 @@ class MaterialRequirementIssueTests(TestCase):
         ma.refresh_from_db(); mb.refresh_from_db()
         self.assertEqual((ma.balance, mb.balance, mb.excess), (Decimal('40'), 0, Decimal('5')))
         a.refresh_from_db(); b.refresh_from_db()
-        self.assertEqual((a.stage, b.stage), (JobCard.ISSUE, JobCard.DESIGNING))   # b fully given -> Designer
+        self.assertEqual((a.stage, b.stage), (JobCard.INWARD, JobCard.ISSUE))   # b fully given -> to approve
         # rest of a
         self.client.post(url, {'cards': f'{a.pk}', f'qty_{ma.pk}': '40'})
         a.refresh_from_db()
-        self.assertEqual(a.stage, JobCard.DESIGNING)
+        self.assertEqual(a.stage, JobCard.ISSUE)
         # undo the first issue -> stock back, cards wait again
         self.client.post(reverse('erp:material_issue_delete', args=[issue.pk]))
         self.assertEqual(stock_now(self.item), before - 40)
         a.refresh_from_db(); b.refresh_from_db()
-        self.assertEqual((a.stage, b.stage), (JobCard.ISSUE, JobCard.ISSUE))
+        self.assertEqual((a.stage, b.stage), (JobCard.INWARD, JobCard.INWARD))
         self.assertEqual(MaterialIssue.objects.count(), 1)
         self.assertFalse(StockMovement.objects.filter(ref__contains=issue.issue_no).exists())
 

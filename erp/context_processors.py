@@ -46,8 +46,8 @@ def _dept_counts():
     from .models import JobCard
     by_stage = dict(JobCard.objects.values_list('stage').annotate(n=Count('id')))
     counts = {dept: sum(by_stage.get(s, 0) for s in stages) for dept, stages in DEPT_STAGES.items()}
-    counts['inward'] = by_stage.get(JobCard.INWARD, 0)        # Job flow: waiting for customer material
-    counts['issue'] = by_stage.get(JobCard.ISSUE, 0)          # waiting for material issue
+    counts['inward'] = by_stage.get(JobCard.INWARD, 0) + by_stage.get(JobCard.ISSUE, 0)   # Inward page
+    counts['issue'] = JobCard.objects.filter(stage=JobCard.INWARD, processing_type=JobCard.WITH_MATERIAL).count()
     counts['bill'] = JobCard.objects.filter(stage=JobCard.DELIVERED, billed_at__isnull=True).count()
     return counts
 

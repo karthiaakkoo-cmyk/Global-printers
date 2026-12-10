@@ -19,13 +19,13 @@ class DeskTests(TestCase):
         self.user = User.objects.create_user('ravi', password='Str0ng-Pass-123', is_staff=True, first_name='Ravi')
         UserProfile.objects.create(user=self.user, mobile='98260 45124', permission=UserProfile.FULL)
         self.client.force_login(self.user)
-        JobCard.objects.filter(stage=JobCard.ISSUE).update(stage=JobCard.DESIGNING)   # material issued
+        JobCard.objects.filter(stage=JobCard.INWARD).update(stage=JobCard.DESIGNING)   # material approved
         self.card = JobCard.objects.filter(status=JobCard.PLANNED).first()
 
     def test_new_cards_start_in_design(self):
         self.assertEqual(self.card.stage, JobCard.DESIGNING)
         fresh = JobCard.objects.create(customer=self.card.customer, job='Fresh', planned_qty=10)
-        self.assertEqual(fresh.stage, JobCard.ISSUE)                  # With material: material issue first
+        self.assertEqual(fresh.stage, JobCard.INWARD)                 # every new card: Inward page first
         self.assertFalse(JobCard.objects.filter(status=JobCard.DONE).exclude(stage=JobCard.PACKED).exists())
         self.assertFalse(JobCard.objects.filter(status=JobCard.RUNNING).exclude(stage=JobCard.PRINTING).exists())
 
@@ -40,8 +40,13 @@ class DeskTests(TestCase):
         url = reverse('erp:designer_action', args=[self.card.pk])
         self.client.post(url, {'action': 'done'})
         self.card.refresh_from_db()
-        self.assertEqual((self.card.stage, self.card.design_by), (JobCard.READY, self.user))
+        self.assertEqual((self.card.stage, self.card.design_by), (JobCard.DESIGNED, self.user))
         self.assertIsNotNone(self.card.design_done_at)
+        self.assertNotIn(self.card, self.client.get(reverse('erp:printing_desk')).context['ready'])
+        self.assertContains(self.client.get(reverse('erp:jobcard_list')), 'Send to printing')
+        self.client.post(reverse('erp:jobcard_send_printing', args=[self.card.pk]))
+        self.card.refresh_from_db()
+        self.assertEqual(self.card.stage, JobCard.READY)
         self.assertIn(self.card, self.client.get(reverse('erp:printing_desk')).context['ready'])
 
         url = reverse('erp:printing_action', args=[self.card.pk])
@@ -66,6 +71,7 @@ class DeskTests(TestCase):
         self.card.refresh_from_db()
         self.assertEqual(self.card.stage, JobCard.DESIGNING)
         self.client.post(reverse('erp:designer_action', args=[self.card.pk]), {'action': 'done'})
+        self.client.post(reverse('erp:jobcard_send_printing', args=[self.card.pk]))
         self.client.post(url, {'action': 'back'})
         self.card.refresh_from_db()
         self.assertEqual(self.card.stage, JobCard.DESIGNING)
@@ -116,7 +122,7 @@ class DeskTests(TestCase):
 
         self.client.post(url, {'action': 'save', 'design_status': 'approved', 'designer': str(self.user.pk)})
         self.card.refresh_from_db()
-        self.assertEqual(self.card.stage, JobCard.READY)          # Approved goes to Printing by itself
+        self.assertEqual(self.card.stage, JobCard.DESIGNED)       # Approved: waits for "Send to printing"
 
     def test_cutting(self):
         self.card.stage, self.card.status, self.card.good_qty = JobCard.PRINTED, JobCard.DONE, 500

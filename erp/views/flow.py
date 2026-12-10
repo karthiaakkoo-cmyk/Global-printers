@@ -31,9 +31,14 @@ def inward_list(request):
         q = f['q']
         qs = qs.filter(Q(inward_no__icontains=q) | Q(customer__name__icontains=q) | Q(material__icontains=q)
                        | Q(card__card_no__icontains=q) | Q(card__job__icontains=q))
-    waiting_cards = (JobCard.objects.filter(stage=JobCard.INWARD).select_related('customer').order_by('number'))
+    waiting_cards = list(JobCard.objects.filter(stage__in=[JobCard.INWARD, JobCard.ISSUE])
+                         .select_related('customer').order_by('number'))
+    _with_material_state(waiting_cards)
     cards = [
-        {'label': 'Cards waiting for material', 'value': waiting_cards.count(), 'icon': 'clock', 'tone': 'orange'},
+        {'label': 'Cards waiting for material', 'value': sum(1 for c in waiting_cards if c.stage == JobCard.INWARD),
+         'icon': 'clock', 'tone': 'orange'},
+        {'label': 'Material issued, to approve', 'value': sum(1 for c in waiting_cards if c.stage == JobCard.ISSUE),
+         'icon': 'alert', 'tone': 'blue'},
         {'label': 'Inward to approve', 'value': CustomerInward.objects.filter(status=CustomerInward.PENDING).count(),
          'icon': 'alert', 'tone': 'red', 'href': '?status=pending'},
         {'label': 'Not mapped to a card', 'value': CustomerInward.objects.filter(card__isnull=True).count(),
@@ -45,6 +50,31 @@ def inward_list(request):
         'page': _page(request, qs), 'f': f, 'statuses': CustomerInward.STATUSES, 'cards': cards,
         'waiting_cards': waiting_cards, 'can_edit': request.erp_permission != UserProfile.VIEW,
     })
+
+
+def _with_material_state(cards):
+    """Per card on the Inward page: requirement rows, how many issued, what is left."""
+    rows = _material_rows([c for c in cards if c.processing_type == JobCard.WITH_MATERIAL])
+    by_card = {}
+    for m in rows:
+        by_card.setdefault(m.card_id, []).append(m)
+    for c in cards:
+        c.req_rows = by_card.get(c.pk, [])
+        c.req_left = sum((m.balance for m in c.req_rows), ZERO)
+
+
+@staff_required
+def card_material_approve(request, pk):
+    """Inward page: material issued -> Approve -> Designing (POST)."""
+    if request.method != 'POST':
+        return redirect('erp:inward_list')
+    card = get_object_or_404(JobCard, pk=pk)
+    if card.stage != JobCard.ISSUE:
+        messages.error(request, f'{card.card_no}: issue all the material first ({card.get_stage_display()}).')
+    else:
+        card.approve_material(request.user)
+        messages.success(request, f'{card.card_no}: material approved, sent to the Designer.')
+    return _back(request, 'erp:inward_list')
 
 
 def _inward_form(request, inward=None):
@@ -162,7 +192,8 @@ def requirement_list(request):
     cards = [
         {'label': 'Without requirement', 'value': all_cards.filter(materials__isnull=True).count(), 'icon': 'alert',
          'tone': 'red', 'href': '?show=none'},
-        {'label': 'Waiting for issue', 'value': all_cards.filter(stage=JobCard.ISSUE).count(), 'icon': 'clock',
+        {'label': 'Waiting for issue', 'value': all_cards.filter(stage=JobCard.INWARD,
+                                                                  processing_type=JobCard.WITH_MATERIAL).count(), 'icon': 'clock',
          'tone': 'orange', 'href': reverse('erp:issue_desk')},
         {'label': 'Open job cards', 'value': all_cards.count(), 'icon': 'list', 'tone': 'blue', 'href': '?'},
     ]
@@ -202,7 +233,8 @@ def requirement_entry(request, pk):
 @staff_required
 def issue_desk(request):
     """Waiting for issue (With material, design done, balance to give) + the issues made."""
-    waiting = list(JobCard.objects.filter(stage=JobCard.ISSUE).select_related('customer').order_by('needed_by', 'number'))
+    waiting = list(JobCard.objects.filter(stage=JobCard.INWARD, processing_type=JobCard.WITH_MATERIAL)
+                   .select_related('customer').order_by('needed_by', 'number'))
     rows = _material_rows(waiting)
     by_card = {}
     for m in rows:
@@ -211,16 +243,19 @@ def issue_desk(request):
         c.rows = by_card.get(c.pk, [])
         c.to_issue = sum((m.balance for m in c.rows), ZERO)
         c.short = any(m.in_stock is not None and m.in_stock < m.balance for m in c.rows)
+    to_approve = list(JobCard.objects.filter(stage=JobCard.ISSUE).select_related('customer').order_by('needed_by', 'number'))
+    _with_material_state(to_approve)
     issues = MaterialIssue.objects.select_related('issued_by').prefetch_related(
         Prefetch('lines', queryset=MaterialIssueLine.objects.select_related('material__card', 'material__item')))
     summary = [
         {'label': 'Waiting for issue', 'value': len(waiting), 'icon': 'box', 'tone': 'orange'},
+        {'label': 'Issued, to approve', 'value': len(to_approve), 'icon': 'list', 'tone': 'blue'},
         {'label': 'Short in stock', 'value': sum(1 for c in waiting if c.short), 'icon': 'alert', 'tone': 'red'},
         {'label': 'Issues today', 'value': issues.filter(issued_at__date=timezone.localdate()).count(),
          'icon': 'trend', 'tone': 'green'},
     ]
     return render(request, 'erp/flow/issue_desk.html', {
-        'waiting': waiting, 'issues': _page(request, issues), 'summary': summary,
+        'waiting': waiting, 'to_approve': to_approve, 'issues': _page(request, issues), 'summary': summary,
         'can_edit': request.erp_permission != UserProfile.VIEW})
 
 

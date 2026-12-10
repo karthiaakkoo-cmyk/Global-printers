@@ -3,17 +3,17 @@
 
 {% block title %}Customer inward{% endblock %}
 {% block heading %}Customer inward{% endblock %}
-{% block subheading %}Without material jobs: inward entry → map to the job card → approve → Designing{% endblock %}
+{% block subheading %}Every new job card comes here first: issue / receive the material → approve → Designer{% endblock %}
 
 {% block content %}
 {% include 'erp/partials/summary_cards.html' %}
 
 {% if waiting_cards %}
 <section class="panel flow-wait">
-    <div class="panel-head"><h2 class="panel-title">Job cards waiting for customer material</h2></div>
+    <div class="panel-head"><h2 class="panel-title">Job cards waiting for material</h2></div>
     <div class="table-wrap">
         <table class="table">
-            <thead><tr><th>Card no.</th><th>Date</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>Needed by</th><th></th></tr></thead>
+            <thead><tr><th>Card no.</th><th>Date</th><th>Customer</th><th>Job</th><th>Processing</th><th class="num">Copies</th><th>Needed by</th><th>Material status</th><th></th></tr></thead>
             <tbody>
             {% for c in waiting_cards %}
                 <tr>
@@ -21,9 +21,29 @@
                     <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
                     <td>{{ c.customer.name }}</td>
                     <td>{{ c.job }}</td>
+                    <td class="nowrap">{{ c.get_processing_type_display }}</td>
                     <td class="num">{{ c.planned_qty|inr }}</td>
                     <td class="nowrap">{{ c.needed_by|date:"d-M-Y"|default:"-" }}</td>
-                    <td class="nowrap">{% if can_edit %}<a href="{% url 'erp:inward_create' %}?card={{ c.pk }}" class="btn btn-accent btn-sm">+ Inward</a>{% endif %}</td>
+                    <td class="nowrap">
+                        {% if c.stage == 'issue' %}<span class="badge st-active">Material issued · to approve</span>
+                        {% elif c.processing_type == 'with' %}{% if c.req_rows %}<span class="badge st-repair">To issue: {{ c.req_left|floatformat:"-3" }}</span>{% else %}<span class="badge st-none">No requirement yet</span>{% endif %}
+                        {% else %}<span class="badge st-repair">Waiting for customer material</span>{% endif %}
+                    </td>
+                    <td class="nowrap">
+                        {% if can_edit %}
+                        {% if c.stage == 'issue' %}
+                        <form method="post" action="{% url 'erp:card_material_approve' c.pk %}" class="inline-form">
+                            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-accent btn-sm">Approve</button>
+                        </form>
+                        {% elif c.processing_type == 'with' %}
+                        <a href="{% url 'erp:requirement_entry' c.pk %}" class="btn btn-ghost btn-sm">Requirement</a>
+                        {% if c.req_rows %}<a href="{% url 'erp:material_issue_create' %}?cards={{ c.pk }}" class="btn btn-accent btn-sm">Issue material</a>{% endif %}
+                        {% else %}
+                        <a href="{% url 'erp:inward_create' %}?card={{ c.pk }}" class="btn btn-accent btn-sm">+ Inward</a>
+                        {% endif %}
+                        {% endif %}
+                    </td>
                 </tr>
             {% endfor %}
             </tbody>

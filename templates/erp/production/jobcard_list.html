@@ -53,7 +53,7 @@
         <table class="table sheet">
             <thead>
                 <tr>
-                    <th>Job card no.</th><th>Type</th><th>Status</th><th>Date</th><th>Customer</th><th>Job</th><th>Machine</th><th>Operator</th>
+                    <th>Job card no.</th><th>Material</th><th>Design</th><th>Date</th><th>Customer</th><th>Job</th><th>Machine</th><th>Operator</th>
                     <th class="num">Planned qty</th><th class="num">Good copies</th><th class="num">Waste qty</th>
                     <th class="num">Hours</th><th>Needed by</th><th class="num">Waste %</th><th class="num">Output / hour</th><th></th>
                 </tr>
@@ -62,21 +62,18 @@
             {% for c in page %}
                 <tr class="clickable" data-href="{% url 'erp:jobcard_detail' c.pk %}">
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
-                    <td><span class="badge ot-{{ c.order_type }}" title="{{ c.get_order_type_display }}">{{ c.order_short }}</span></td>
-                    <td>
-                        {% if can_edit %}
-                        <form method="post" action="{% url 'erp:jobcard_status' c.pk %}" class="status-form">
-                            {% csrf_token %}
-                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                            <select name="status" class="status-select st-{{ c.status }}" aria-label="Status of {{ c.card_no }}" data-current="{{ c.status }}">
-                                {% for code, label in statuses %}<option value="{{ code }}" {% if code == c.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
-                            </select>
-                            <noscript><button type="submit" class="btn btn-ghost btn-sm">Save</button></noscript>
+                    {% with ms=c.material_state ds=c.design_state %}
+                    <td class="nowrap"><span class="badge jc-ap jc-ap-{{ ms.1 }}">{% if ms.1 == 'ok' %}✓ {% endif %}{{ ms.0 }}</span></td>
+                    <td class="nowrap jc-stage-cell">
+                        <span class="badge jc-ap jc-ap-{{ ds.1 }}">{% if ds.1 == 'ok' %}✓ {% endif %}{{ ds.0 }}</span>
+                        {% if c.stage == 'designed' and can_edit %}
+                        <form method="post" action="{% url 'erp:jobcard_send_printing' c.pk %}" class="inline-form">
+                            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-accent btn-sm jc-send-btn">Send to printing</button>
                         </form>
-                        {% else %}
-                        <span class="badge st-{{ c.status }}">{{ c.get_status_display }}</span>
                         {% endif %}
                     </td>
+                    {% endwith %}
                     <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
                     <td>{{ c.customer.name }}</td>
                     <td>{{ c.job }}{% if c.job_order_id %} <span class="muted small">· quotation linked</span>{% endif %}</td>

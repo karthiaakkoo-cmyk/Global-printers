@@ -245,14 +245,29 @@ def jobcard_material(request, pk, mid):
     elif action == 'undo' and m.issue_id:
         m.issue.delete()          # stock comes back; the row is "not issued" again
         messages.success(request, f'{name}: issue undone, stock is back.')
-    # With material: all issued -> Ready to print (and back to waiting when an issue is undone)
+    # With material: all issued -> waiting approval on the Inward page (and back when an issue is undone)
     stage = card.stage
     card.refresh_from_db()
     card.save(update_fields=['updated_at'])
-    if card.stage != stage and card.stage == JobCard.READY:
-        messages.success(request, f'{card.card_no}: all material issued, sent to Printing.')
+    if card.stage != stage and card.stage == JobCard.ISSUE:
+        messages.success(request, f'{card.card_no}: all material issued, approve it on the Inward page.')
     url = request.POST.get('next', '')
     return redirect(url if url.startswith('/') and not url.startswith('//') else reverse('erp:jobcard_detail', args=[pk]))
+
+
+@staff_required
+def jobcard_send_printing(request, pk):
+    """Job cards list: a card whose design is approved goes to the Printing screen (POST)."""
+    if request.method != 'POST':
+        return redirect('erp:jobcard_list')
+    card = get_object_or_404(JobCard, pk=pk)
+    if card.stage != JobCard.DESIGNED:
+        messages.error(request, f'{card.card_no}: design is not approved yet ({card.get_stage_display()}).')
+    else:
+        card.send_to_printing()
+        messages.success(request, f'{card.card_no}: sent to Printing.')
+    next_url = request.POST.get('next', '')
+    return redirect(next_url if next_url.startswith('/') and not next_url.startswith('//') else 'erp:jobcard_list')
 
 
 @staff_required
@@ -293,7 +308,8 @@ def jobcard_status(request, pk):
                 fields.append('hours')
         fields += ['print_secs', 'print_run_since']
     card.status = new_status
-    if new_status == JobCard.DONE and card.stage in (JobCard.DESIGNING, JobCard.READY, JobCard.PRINTING):   # printed: to Cutting
+    if new_status == JobCard.DONE and card.stage in (JobCard.DESIGNING, JobCard.DESIGNED, JobCard.READY,
+                                                     JobCard.PRINTING):   # printed: to Cutting
         card.stage = JobCard.PRINTED
         card.printed_at = card.printed_at or timezone.now()
         fields += ['stage', 'printed_at']

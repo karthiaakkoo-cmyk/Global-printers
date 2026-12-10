@@ -248,8 +248,8 @@ body.is-fullscreen .fs-btn .fs-collapse { display: inline-flex; }
 .btn-primary:hover { color: #fff; box-shadow: 0 8px 20px rgba(91, 140, 255, 0.45); }
 .btn-accent { background: var(--grad); color: #1f2a6b; border-color: rgba(255, 255, 255, 0.9); box-shadow: 0 6px 16px rgba(139, 92, 246, 0.22); }
 .btn-accent:hover { color: #1f2a6b; box-shadow: 0 8px 22px rgba(139, 92, 246, 0.32); }
-.btn-ghost { background: rgba(255, 255, 255, 0.75); color: var(--ink); border-color: var(--glass-line); }
-.btn-ghost:hover { background: #fff; color: var(--ink); }
+.btn-ghost { background: #f4f6fb; color: #334155; border: 1px solid #d6deec; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
+.btn-ghost:hover { background: #fff; color: var(--primary); border-color: #b9c4ea; }
 .btn-danger { background: var(--bad); color: #fff; }
 .btn-danger:hover { color: #fff; }
 .danger-text, .danger-text:hover { color: var(--bad); }
@@ -2408,9 +2408,9 @@ body.erp label[data-help] { cursor: help; }
 @media (min-width: 1200px) {
     .app-header::before {
         margin: -6px -8px; border-radius: 20px;
-        border: 1px solid #e6eaf2;
-        background: rgba(255, 255, 255, 0.94);
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
+        border: 1px solid #dde0fa;
+        background: linear-gradient(90deg, #eef1ff 0%, #ebe9ff 50%, #f1eaff 100%);
+        box-shadow: 0 1px 2px rgba(79, 70, 229, 0.06), 0 8px 24px rgba(99, 102, 241, 0.12);
         backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
     }
     /* page title */
@@ -2421,9 +2421,12 @@ body.erp label[data-help] { cursor: help; }
     .head-logo { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px rgba(108, 124, 245, 0.30), 0 4px 10px rgba(45, 60, 100, 0.16); border-radius: 50%; }
 
     /* menus */
-    .pillnav .pill { color: #334155; }
-    .pillnav > .pill-group.active { background: var(--grad); box-shadow: 0 6px 16px rgba(99, 102, 241, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.7); }
-    .pillnav > .pill-group.active .pill { color: #1f2a6b; }
+    .pillnav .pill { color: #1e2533; }
+    .pillnav .pill-caret { color: #334155; }
+    .pillnav > .pill-group.active { background: linear-gradient(90deg, #5b6cf2 0%, #7c5cf6 100%); box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+    .pillnav > .pill-group.active .pill,
+    .pillnav > .pill-group.active .pill-caret,
+    .pillnav > .pill-group.active .pill-ico { color: #fff; }
 
     /* right side: one group with a thin divider before it */
     .head-actions { padding-left: 12px; margin-left: 4px; position: relative; gap: 6px; }
@@ -2634,3 +2637,13 @@ html:has(body.erp), body.erp { background: #fff; }
 .mi-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px; border-radius: 999px; background: #f1f3f9; font-size: 12px; }
 .mi-chip.is-done { background: #e7f6ee; color: #15803d; text-decoration: line-through; }
 @media (max-width: 1100px) { .mr-info { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mr-pick, .mi-pick select { min-width: 0; width: 100%; } }
+
+/* Job Cards list: Material / Design approval + Send to printing */
+.jc-stage-cell { white-space: nowrap; }
+.jc-stage-cell .inline-form { display: inline-block; margin-left: 6px; vertical-align: middle; }
+.jc-ap { font-weight: 600; }
+.jc-ap-ok { background: var(--good-bg); color: var(--good); }
+.jc-ap-wait { background: rgba(14, 165, 233, .14); color: #0369a1; }
+.jc-ap-todo { background: rgba(245, 158, 11, .16); color: #b45309; }
+.jc-ap-none { background: #f1f3f8; color: #64748b; }
+.jc-send-btn { padding: 4px 12px; font-size: 12px; }

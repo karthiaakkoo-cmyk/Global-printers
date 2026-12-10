@@ -250,14 +250,15 @@ class JobCard(models.Model):
 
     # ---- Designer and Printing screens: Designing -> Ready to print -> Printing -> Printed ----
     # Flow: Without material -> Waiting for customer material (Inward entry, mapping and approval) -> Designing;
-    #       With material    -> Waiting for material issue (requirement entry + issue) -> Designing -> Ready to print.
+    #       With material    -> Waiting for material (Inward page: requirement + issue) -> Material issued, waiting
+    #       approval -> Approve -> Designing -> Design approved -> "Send to printing" (Job cards list) -> Ready to print.
     #       Then Printing -> Cutting -> Binding -> Packing -> Delivered (dispatch) -> billed (billed_at).
     DESIGNING, READY, PRINTING, PRINTED, CUTTING, CUT, BINDING, FINISHED, PACKING, PACKED, DELIVERED = (
         'designing', 'ready', 'printing', 'printed', 'cutting', 'cut', 'binding', 'finished', 'packing', 'packed',
         'delivered')
-    INWARD, ISSUE = 'inward', 'issue'
-    STAGES = [(INWARD, 'Waiting for customer material'), (ISSUE, 'Waiting for material issue'),
-              (DESIGNING, 'Designing'), (READY, 'Ready to print'), (PRINTING, 'Printing'),
+    INWARD, ISSUE, DESIGNED = 'inward', 'issue', 'designed'
+    STAGES = [(INWARD, 'Waiting for material'), (ISSUE, 'Material issued, waiting approval'),
+              (DESIGNING, 'Designing'), (DESIGNED, 'Design approved, send to printing'), (READY, 'Ready to print'), (PRINTING, 'Printing'),
               (PRINTED, 'Printed, waiting for cutting'), (CUTTING, 'Cutting'),
               (CUT, 'Cut, waiting for binding'), (BINDING, 'Binding'),
               (FINISHED, 'Finished, waiting for packing'),
@@ -273,6 +274,9 @@ class JobCard(models.Model):
     design_status = models.CharField('Design status', max_length=10, choices=DESIGN_STATUSES, default=D_PENDING)
     designer = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                  related_name='+', verbose_name='Designer')
+    material_ok_by = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                       blank=True, related_name='+', verbose_name='Material approved by')
+    material_ok_at = models.DateTimeField('Material approved on', null=True, blank=True)
     proof = models.FileField('Design proof', upload_to='proofs/', blank=True,
                              validators=[FileExtensionValidator(DESIGN_TYPES)],
                              help_text=f'PDF, image, CDR, AI, PSD or ZIP, up to {MAX_DESIGN_MB} MB')
@@ -419,9 +423,9 @@ class JobCard(models.Model):
         self.dc_no = f'{self.DC_PREFIX}{self.dc_number:04d}'
 
     # Job type: a desk that is Inactive for the card's job type is skipped (its waiting stage -> its done stage)
-    STAGE_ORDER = [INWARD, ISSUE, DESIGNING, READY, PRINTING, PRINTED, CUTTING, CUT, BINDING, FINISHED, PACKING, PACKED,
+    STAGE_ORDER = [INWARD, ISSUE, DESIGNING, DESIGNED, READY, PRINTING, PRINTED, CUTTING, CUT, BINDING, FINISHED, PACKING, PACKED,
                    DELIVERED]
-    SKIP_DESK = {DESIGNING: ('design', READY), READY: ('printing', PRINTED), PRINTED: ('cutting', CUT),
+    SKIP_DESK = {DESIGNING: ('design', DESIGNED), READY: ('printing', PRINTED), PRINTED: ('cutting', CUT),
                  CUT: ('binding', FINISHED), FINISHED: ('packing', PACKED)}
 
     def __init__(self, *args, **kwargs):
@@ -459,23 +463,30 @@ class JobCard(models.Model):
     def waiting_for_issue(self):
         """With material: no requirement entered yet, or something still to issue."""
         if self.processing_type != self.WITH_MATERIAL:
-            return False
+            return None
         return not self.pk or not self.materials.exists() or bool(self.pending_materials())
 
     def flow_gates(self):
-        """With / Without material gates. Returns the changed field names.
-          - Waiting for customer material: only for Without material (a With material card goes to material issue)
-          - Waiting for material issue: until the requirement is entered and fully issued, then Designing
-            (or Ready to print when the design is already approved)"""
+        """Material gates. Returns the changed field names.
+          - With material, waiting for material: requirement entered and fully issued -> Material issued,
+            waiting approval (and back when an issue is undone). Approve (Inward page) -> Designing.
+          - Without material: the customer inward approval sends it to Designing."""
         before = self.stage
-        if self.stage == self.INWARD and self.processing_type != self.WITHOUT_MATERIAL:
+        if self.stage == self.INWARD and self.processing_type == self.WITH_MATERIAL and not self.waiting_for_issue():
             self.stage = self.ISSUE
-        if self.stage == self.ISSUE and not self.waiting_for_issue():
-            self.stage = self.READY if self.design_status in self.DESIGN_OK else self.DESIGNING
-        elif (self.stage == self.DESIGNING and self.processing_type == self.WITH_MATERIAL
-              and self.pending_materials()):       # requirement added / issue undone before the design is done
-            self.stage = self.ISSUE
+        elif self.stage == self.ISSUE and self.waiting_for_issue() is not False:
+            self.stage = self.INWARD
         return {'stage'} if self.stage != before else set()
+
+    def approve_material(self, user):
+        """Inward page: material issued -> approved -> Designing."""
+        self.stage, self.material_ok_by, self.material_ok_at = self.DESIGNING, user, timezone.now()
+        self.save(update_fields=['stage', 'material_ok_by', 'material_ok_at', 'updated_at'])
+
+    def send_to_printing(self):
+        """Job cards list: design approved -> Ready to print."""
+        self.stage = self.READY
+        self.save(update_fields=['stage', 'updated_at'])
 
     def _moved_forward(self):
         order = self.STAGE_ORDER
@@ -497,10 +508,8 @@ class JobCard(models.Model):
             self.job_kind_id = self.job_kind_id or self.job_order.job_kind_id
             self.product_type_id = self.product_type_id or self.job_order.product_type_id
         changed = set()
-        if self._state.adding and self.stage == self.DESIGNING and self.processing_type == self.WITHOUT_MATERIAL:
-            self.stage = self.INWARD          # wait for the customer's material first
-        elif self._state.adding and self.stage == self.DESIGNING and self.processing_type == self.WITH_MATERIAL:
-            self.stage = self.ISSUE           # issue the material first, then the designer
+        if self._state.adding and self.stage == self.DESIGNING:
+            self.stage = self.INWARD          # every new card starts on the Inward page
         if self._moved_forward():          # going back (e.g. "Back to design") is never skipped
             changed |= self.skip_off_desks()
         gates = self.flow_gates()
@@ -511,6 +520,30 @@ class JobCard(models.Model):
             kwargs['update_fields'] = list(dict.fromkeys(list(kwargs['update_fields']) + sorted(changed)))
         super().save(*args, **kwargs)
         self._orig_stage, self._orig_job_type = self.stage, self.job_kind_id
+
+    def _past(self, stage):
+        order = self.STAGE_ORDER
+        return self.stage in order and order.index(self.stage) > order.index(stage)
+
+    @property
+    def material_state(self):
+        """Job cards list, Material column: (label, tone)."""
+        if self._past(self.ISSUE):
+            return 'Approved', 'ok'
+        if self.stage == self.ISSUE:
+            return 'Issued, waiting approval', 'wait'
+        if self.processing_type == self.WITHOUT_MATERIAL:
+            return 'Waiting for customer material', 'todo'
+        return 'To issue', 'todo'
+
+    @property
+    def design_state(self):
+        """Job cards list, Design column: (label, tone)."""
+        if self._past(self.DESIGNING):
+            return 'Approved', 'ok'
+        if self.stage == self.DESIGNING:
+            return self.get_design_status_display(), 'wait'
+        return 'Not started', 'none'
 
     @property
     def order_title(self):
