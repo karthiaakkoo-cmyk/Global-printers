@@ -1,0 +1,55 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}To bill{% endblock %}
+{% block heading %}To bill{% endblock %}
+{% block subheading %}Dispatched (delivered) jobs waiting for the bill. Print the Tax Invoice, then mark it billed{% endblock %}
+
+{% block content %}
+{% include 'erp/partials/summary_cards.html' with cards=summary %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">{% if show == 'billed' %}Billed jobs{% else %}Waiting for bill{% endif %}</h2>
+        {% if show == 'billed' %}<a href="?" class="btn btn-ghost btn-sm">Show to bill</a>{% else %}<a href="?show=billed" class="btn btn-ghost btn-sm">Show billed</a>{% endif %}
+    </div>
+    <form method="get" class="filters">
+        {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+        <input type="search" name="q" value="{{ q }}" placeholder="Search card no., customer, job, D/C no., bill no..." aria-label="Search">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="?{% if show %}show={{ show }}{% endif %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Card no.</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>D/C no.</th><th>Delivered</th><th class="num">Total ₹</th><th>Quotation</th>{% if show == 'billed' %}<th>Bill no.</th><th>Billed</th>{% endif %}<th></th></tr></thead>
+            <tbody>
+            {% for c in page %}
+                <tr>
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td>{{ c.customer.name }}</td>
+                    <td>{{ c.job }}</td>
+                    <td class="num">{{ c.planned_qty|inr }}</td>
+                    <td class="nowrap">{% if c.dc_no %}<a href="{% url 'erp:delivery_challan' c.pk %}" target="_blank" rel="noopener">{{ c.dc_no }}</a>{% else %}-{% endif %}</td>
+                    <td class="nowrap">{{ c.delivered_at|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="num">{% if c.total_amount %}₹{{ c.total_amount|inr }}{% else %}-{% endif %}</td>
+                    <td class="nowrap">{% if c.job_order %}<a href="{% url 'erp:print_doc' c.job_order_id 'invoice' %}" target="_blank" rel="noopener">{{ c.job_order.job_no }} · Invoice</a>{% else %}-{% endif %}</td>
+                    {% if show == 'billed' %}<td>{{ c.bill_no|default:"-" }}</td><td class="nowrap">{{ c.billed_at|date:"d-M-Y" }}</td>{% endif %}
+                    <td class="nowrap">
+                        {% if can_edit %}
+                        <form method="post" action="{% url 'erp:bill_action' c.pk %}" class="inline-form bill-form">
+                            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            {% if c.billed_at %}<button type="submit" name="action" value="undo" class="btn btn-ghost btn-sm">Undo</button>
+                            {% else %}<input type="text" name="bill_no" placeholder="Bill no." aria-label="Bill no. for {{ c.card_no }}" class="bill-no"><button type="submit" class="btn btn-accent btn-sm">Mark billed</button>{% endif %}
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="11" class="empty">{% if show == 'billed' %}No billed jobs yet{% else %}Nothing to bill{% endif %}{% if q %} for this search{% endif %}.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

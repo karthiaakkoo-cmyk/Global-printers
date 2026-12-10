@@ -1,0 +1,59 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Supplier Ledger{% endblock %}
+{% block heading %}Supplier Ledger{% endblock %}
+{% block subheading %}What you bought, paid and owe to every supplier. Buying by month on the right · as on {{ s.today|date:"d-M-Y" }}{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-4">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='cart' %}</span><span class="kpi-label">Bought</span><span class="kpi-value">₹{{ b.totals.bought|inr }}</span><span class="kpi-note">{{ b.totals.bills }} bill line{{ b.totals.bills|pluralize }}</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Paid</span><span class="kpi-value">₹{{ b.totals.paid|inr }}</span><span class="kpi-note">all suppliers</span></div>
+    <a href="{% url 'erp:purchase_list' %}?status=open" class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span><span class="kpi-label">Balance</span><span class="kpi-value">₹{{ b.totals.balance|inr }}</span><span class="kpi-note">still to pay</span></a>
+    <a href="{% url 'erp:purchase_list' %}?status=pay_now" class="kpi kpi-orange"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">Pay now</span><span class="kpi-value">₹{{ b.totals.pay_now|inr }}</span><span class="kpi-note">past the credit days</span></a>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Supplier-wise ledger <small>(buying by month on the right: darker = more)</small></h2>
+        <a href="{% url 'erp:purchase_list' %}" class="link-more">Purchases {% include 'erp/partials/icon.html' with name='arrow' %}</a>
+    </div>
+    <div class="table-wrap">
+        <table class="table sheet dues">
+            <thead>
+                <tr>
+                    <th>Supplier</th><th class="num">Bills</th><th class="num">Bought ₹</th><th class="num">Paid ₹</th>
+                    <th class="num">Balance ₹</th><th class="num">Pay now ₹</th>
+                    {% for m in b.months %}<th class="num">{{ m|date:"M y" }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in b.rows %}
+                <tr>
+                    <td><a href="{% url 'erp:purchase_list' %}?supplier={{ r.supplier.pk }}"><strong>{{ r.supplier.name }}</strong></a>
+                        <span class="muted small">· {{ r.supplier.credit_days }} day{{ r.supplier.credit_days|pluralize }}</span>{% if not r.supplier.is_active %} <span class="muted small">(not in use)</span>{% endif %}</td>
+                    <td class="num">{{ r.bills }}</td>
+                    <td class="num">{{ r.bought|inr }}</td>
+                    <td class="num">{{ r.paid|inr }}</td>
+                    <td class="num databar-cell"><span class="databar" style="width: {{ r.balance_bar|floatformat:2 }}%"></span><strong>{{ r.balance|inr }}</strong></td>
+                    <td class="num">{% if r.pay_now > 0 %}<a href="{% url 'erp:purchase_list' %}?supplier={{ r.supplier.pk }}&amp;status=pay_now" class="danger-text"><strong>{{ r.pay_now|inr }}</strong></a>{% else %}0{% endif %}</td>
+                    {% for value, heat in r.heat %}
+                        <td class="num heat heat-warm" style="--heat: {{ heat|floatformat:3 }}" title="{{ r.supplier.name }}: ₹{{ value|inr }}">{{ value|inr }}</td>
+                    {% endfor %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="12" class="empty">No suppliers yet. Add them in <a href="{% url 'erp:master_create' 'suppliers' %}">Master Data → Suppliers</a>.</td></tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td>TOTAL</td><td class="num">{{ b.totals.bills }}</td><td class="num">{{ b.totals.bought|inr }}</td>
+                    <td class="num">{{ b.totals.paid|inr }}</td><td class="num">{{ b.totals.balance|inr }}</td><td class="num">{{ b.totals.pay_now|inr }}</td>
+                    {% for v in b.totals.monthly %}<td class="num">{{ v|inr }}</td>{% endfor %}
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+<p class="muted small">Bought = bill totals with GST. Balance = bought − paid. Pay now = balance of bills past the supplier's credit days. Months go by the bill date.</p>
+{% endblock %}

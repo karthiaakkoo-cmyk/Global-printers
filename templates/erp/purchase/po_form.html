@@ -1,0 +1,52 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if po %}{{ po.supplier.name }} · {{ po.get_status_display }}{% else %}Supplier, item, qty and UOM. Amount = qty × rate{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" id="poForm" novalidate>
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+        {% if po.purchase %}<div class="msg msg-info">Received on bill <a href="{% url 'erp:purchase_edit' po.purchase.pk %}">{{ po.purchase.bill_no }}</a>. Changes here do not change that bill or the stock.</div>{% endif %}
+
+        <h3 class="group-title">Order</h3>
+        <div class="form-grid">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.job_card %}</div>
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% include 'erp/partials/field.html' with field=form.expected_on %}
+            <div class="field-with-link span-2">
+                {% include 'erp/partials/field.html' with field=form.supplier %}
+                {% if header_rights.m_suppliers != 'none' %}<a href="{% url 'erp:master_create' 'suppliers' %}" class="small">+ New vendor</a>{% endif %}
+            </div>
+        </div>
+
+        <h3 class="group-title">What you want</h3>
+        <div class="form-grid">
+            <div class="field-with-link span-2">
+                {% include 'erp/partials/field.html' with field=form.item %}
+                {% if header_rights.m_stock_items != 'none' %}<a href="{% url 'erp:master_create' 'stock-items' %}" class="small">+ New consumable</a>{% endif %}
+            </div>
+            {% include 'erp/partials/field.html' with field=form.qty %}
+            {% include 'erp/partials/field.html' with field=form.unit %}
+            {% include 'erp/partials/field.html' with field=form.rate %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        <datalist id="unitNames">{% for u in units %}<option value="{{ u }}">{% endfor %}</datalist>
+        {{ item_info|json_script:"itemInfo" }}
+
+        <div class="bill-sums" aria-live="polite">
+            <span>Amount <strong id="poAmount">₹{{ po.amount|inr|default:"0" }}</strong></span>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save order</button>
+            <a href="{% if next %}{{ next }}{% else %}{% url 'erp:po_list' %}{% endif %}" class="btn btn-ghost">Cancel</a>
+            {% if po %}<a href="{% url 'erp:po_delete' po.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% comment %}Secondary contacts / e-mails on the lead form: type in the top row, press "+ Add", the row moves into the list.
+   Needs: fs (formset), b ('phone' or 'email'), a_ph / b_ph (placeholders), b_type (input type). JS: erp.js "Lead form".{% endcomment %}
+{% load erp_tags %}
+{{ fs.management_form }}
+<div class="multi" data-multi="{{ fs.prefix }}">
+    <div class="multi-entry">
+        <input type="text" placeholder="{{ a_ph }}" data-entry="name" aria-label="{{ a_ph }}" autocomplete="off">
+        <input type="{{ b_type }}" placeholder="{{ b_ph }}" data-entry="{{ b }}" aria-label="{{ b_ph }}" autocomplete="off">
+        <button type="button" class="btn btn-primary btn-sm" data-multi-add>{% include 'erp/partials/icon.html' with name='plus' %} Add</button>
+    </div>
+    <div class="multi-rows">
+        {% for f in fs %}
+        <div class="multi-row{% if f.errors %} has-error{% endif %}">
+            {% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}
+            {{ f.name }}
+            {% if b == 'phone' %}{{ f.phone }}{% else %}{{ f.email }}{% endif %}
+            <span hidden>{{ f.DELETE }}</span>
+            <button type="button" class="btn-x" data-multi-remove title="Remove" aria-label="Remove">&times;</button>
+            {% for field in f %}{% for e in field.errors %}<small class="error">{{ e }}</small>{% endfor %}{% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+    <template>
+        <div class="multi-row">
+            {% for hidden in fs.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
+            {{ fs.empty_form.name }}
+            {% if b == 'phone' %}{{ fs.empty_form.phone }}{% else %}{{ fs.empty_form.email }}{% endif %}
+            <button type="button" class="btn-x" data-multi-remove title="Remove" aria-label="Remove">&times;</button>
+        </div>
+    </template>
+</div>

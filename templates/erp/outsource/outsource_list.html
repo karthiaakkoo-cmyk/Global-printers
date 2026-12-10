@@ -1,0 +1,93 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Outsource work{% endblock %}
+{% block heading %}Outsource work{% endblock %}
+{% block subheading %}Plate, lamination, binding ... given outside. Change the status here when it comes back{% endblock %}
+
+{% block content %}
+<div class="kpis">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='arrow' %}</span><span class="kpi-label">Outside now</span><span class="kpi-value" data-kpi="outside_now">{{ s.outside_now }}</span><span class="kpi-note">sent, not back yet</span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">Over-due</span><span class="kpi-value" data-kpi="late">{{ s.late }}</span><span class="kpi-note"><a href="?status={{ show_late }}">past the expected date</a></span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Waiting for bill</span><span class="kpi-value" data-kpi="to_bill">{{ s.to_bill }}</span><span class="kpi-note">received, not billed</span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Sent this month</span><span class="kpi-value" data-kpi="this_month">₹{{ s.this_month|inr }}</span><span class="kpi-note">before GST</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Outsource work</h2>
+        {% if can_edit %}<a href="{% url 'erp:outsource_create' %}" class="btn btn-accent btn-sm">+ Send out work</a>{% endif %}
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Search out no., vendor, job no., customer, bill no..." aria-label="Search">
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            <option value="{{ show_late }}" {% if f.status == show_late %}selected{% endif %}>Over-due only</option>
+            {% for code, label in statuses %}<option value="{{ code }}" {% if code == f.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="work" aria-label="Work">
+            <option value="">All work</option>
+            {% for w in works %}<option value="{{ w.id }}" {% if w.id|stringformat:"s" == f.work %}selected{% endif %}>{{ w.name }}</option>{% endfor %}
+        </select>
+        <select name="vendor" aria-label="Vendor">
+            <option value="">All vendors</option>
+            {% for v in vendors %}<option value="{{ v.id }}" {% if v.id|stringformat:"s" == f.vendor %}selected{% endif %}>{{ v.name }}</option>{% endfor %}
+        </select>
+        {% if f.job %}<input type="hidden" name="job" value="{{ f.job }}">{% endif %}
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:outsource_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead>
+                <tr>
+                    <th>Out no.</th><th>Status</th><th>Sent on</th><th>Quotation</th><th>Customer</th><th>Work</th>
+                    <th>Vendor</th><th>Details</th><th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">Amount ₹</th>
+                    <th>Expected</th><th>Received</th><th class="num">Days out</th><th>Bill no.</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for w in page %}
+                <tr class="clickable{% if w.late %} row-late{% endif %}" data-href="{% url 'erp:outsource_edit' w.pk %}">
+                    <td><a href="{% url 'erp:outsource_edit' w.pk %}"><strong>{{ w.out_no }}</strong></a></td>
+                    <td>
+                        {% if can_edit %}
+                        <form method="post" action="{% url 'erp:outsource_status' w.pk %}" class="status-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <select name="status" class="status-select st-{{ w.status }}" aria-label="Status of {{ w.out_no }}" data-current="{{ w.status }}">
+                                {% for code, label in statuses %}<option value="{{ code }}" {% if code == w.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                            </select>
+                            <noscript><button type="submit" class="btn btn-ghost btn-sm">Save</button></noscript>
+                        </form>
+                        {% else %}
+                        <span class="badge st-{{ w.status }}">{{ w.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="nowrap">{{ w.date|date:"d-M-Y" }}</td>
+                    <td class="nowrap">{% if w.job_order %}<a href="{% url 'erp:job_detail' w.job_order_id %}">{{ w.job_order.job_no }}</a>{% else %}-{% endif %}</td>
+                    <td>{{ w.job_order.customer.name|default:"-" }}</td>
+                    <td>{{ w.work_type.name }}</td>
+                    <td>{{ w.vendor.name }}</td>
+                    <td>{{ w.details|default:"-"|truncatechars:60 }}{% if w.design_file %} <a href="{{ w.design_file.url }}" target="_blank" rel="noopener" class="small">file</a>{% endif %}</td>
+                    <td class="num nowrap">{{ w.qty|inr }} {{ w.get_unit_display|lower }}{% if w.short_qty %} <span class="late-text small">({{ w.short_qty|inr }} short)</span>{% endif %}</td>
+                    <td class="num">₹{{ w.rate|inr:2 }}</td>
+                    <td class="num">₹{{ w.amount|inr }}</td>
+                    <td class="nowrap{% if w.late %} late-text{% endif %}">{{ w.expected_date|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="nowrap" data-cell="received">{{ w.received_date|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="num nowrap{% if w.late %} late-text{% endif %}" data-cell="days">{{ w.days }} days</td>
+                    <td>{{ w.bill_no|default:"-" }}</td>
+                    <td class="nowrap">{% if can_edit %}<a href="{% url 'erp:outsource_edit' w.pk %}">Edit</a>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="16" class="empty">Nothing sent outside{% if f.q or f.status or f.work or f.vendor or f.job %} for this search{% endif %}. {% if can_edit %}<a href="{% url 'erp:outsource_create' %}">Send out the first work</a>.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+<p class="muted small">Received fills the date by itself. Over-due rows (sent, past the expected date) are in red. The amount shows on the quotation as "Outside work".</p>
+{% endblock %}

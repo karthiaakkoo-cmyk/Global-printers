@@ -1,0 +1,145 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Leads Dashboard{% endblock %}
+{% block heading %}Leads Dashboard{% endblock %}
+{% block subheading %}New leads, calls pending and what was won · as on {{ s.today|date:"d-M-Y" }}{% endblock %}
+
+{% block content %}
+<div class="dash">
+
+<div class="kpis kpis-6">
+    <a href="{% url 'erp:lead_list' %}" class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='phone' %}</span><span class="kpi-label">New this month</span><span class="kpi-value">{{ s.new_this_month }}</span><span class="kpi-note">leads</span></a>
+    <a href="{% url 'erp:lead_list' %}?stage=open" class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Open now</span><span class="kpi-value">{{ s.open_now }}</span><span class="kpi-note">not won, not lost</span></a>
+    <a href="{% url 'erp:lead_list' %}?follow=calls" class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">Calls pending</span><span class="kpi-value">{{ s.calls_pending }}</span><span class="kpi-note">today or before</span></a>
+    <a href="{% url 'erp:lead_list' %}?stage=won" class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Won this month</span><span class="kpi-value">₹{{ s.won_this_month|inr }}</span><span class="kpi-note">expected value</span></a>
+    <a href="{% url 'erp:lead_source_board' %}" class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Win rate</span><span class="kpi-value">{{ s.win_rate|inr }}%</span><span class="kpi-note">won ÷ (won + lost)</span></a>
+    <a href="{% url 'erp:lead_list' %}?stage=open" class="kpi kpi-orange"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span><span class="kpi-label">Open pipeline</span><span class="kpi-value">₹{{ s.open_pipeline|inr }}</span><span class="kpi-note">expected value</span></a>
+</div>
+
+<div class="grid-2 dash-grid">
+    <section class="panel anim">
+        <h2 class="panel-title">Last 6 months</h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Leads</th><th class="num">Won</th><th class="num">Won value ₹</th></tr></thead>
+                <tbody>
+                {% for r in months %}
+                    <tr><td><strong>{{ r.month|date:"M y" }}</strong></td><td class="num">{{ r.leads }}</td><td class="num">{{ r.won }}</td><td class="num">{{ r.won_value|inr }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">{{ month_totals.leads }}</td><td class="num">{{ month_totals.won }}</td><td class="num">{{ month_totals.won_value|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Leads and won by month</h2>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-orders"></i>Leads</span>
+                <span><i class="swatch s-waste"></i>Won</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Leads and won leads for the last 6 months. Same numbers as the Last 6 months table.">
+                <div class="bar-axis">{% for v in axis %}<span>{{ v|inr }}</span>{% endfor %}<span>0</span></div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in months %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-orders" style="height: {{ r.leads_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · {{ r.leads }} leads"></div>
+                            <div class="bar s-waste s-received" style="height: {{ r.won_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · {{ r.won }} won · ₹{{ r.won_value|inr }}"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M y" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Leads by stage</h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Stage</th><th class="num">Leads</th><th class="num">Value ₹</th></tr></thead>
+                <tbody>
+                {% for r in stages %}
+                    <tr><td><a href="{% url 'erp:lead_list' %}?stage={{ r.code }}"><strong>{{ r.label }}</strong></a></td><td class="num">{{ r.leads }}</td><td class="num">{{ r.value|inr }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">{{ stage_totals.leads }}</td><td class="num">{{ stage_totals.value|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Stage share</h2>
+        <div class="panel-body hbars">
+            {% for r in stages %}
+            <a class="hbar-row" href="{% url 'erp:lead_list' %}?stage={{ r.code }}" style="--i: {{ forloop.counter0 }}">
+                <span class="hbar-label"><strong>{{ r.label }}</strong></span>
+                <div class="hbar-track"><div class="hbar hbar-{{ r.code }}" style="width: {{ r.share|floatformat:2 }}%" data-tip="{{ r.label }} · {{ r.leads }} leads · ₹{{ r.value|inr }}" tabindex="0"></div></div>
+                <span class="hbar-value"><strong>{{ r.share|inr }}%</strong><small>{{ r.leads }} lead{{ r.leads|pluralize }}</small></span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Financial year <small>{{ fy_start|date:"M Y" }} to {{ fy_end|date:"M Y" }}</small></h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Leads</th><th class="num">Won</th><th class="num">Won value ₹</th></tr></thead>
+                <tbody>
+                {% for r in fy_rows %}
+                    <tr><td><strong>{{ r.month|date:"M y" }}</strong></td><td class="num">{{ r.leads }}</td><td class="num">{{ r.won }}</td><td class="num">{{ r.won_value|inr }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>FY TOTAL</td><td class="num">{{ fy_totals.leads }}</td><td class="num">{{ fy_totals.won }}</td><td class="num">{{ fy_totals.won_value|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Financial year by month</h2>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-orders"></i>Leads</span>
+                <span><i class="swatch s-waste"></i>Won</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Leads and won leads for each month of the financial year. Same numbers as the table.">
+                <div class="bar-axis">{% for v in fy_axis %}<span>{{ v|inr }}</span>{% endfor %}<span>0</span></div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in fy_rows %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-orders" style="height: {{ r.leads_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · {{ r.leads }} leads"></div>
+                            <div class="bar s-waste s-received" style="height: {{ r.won_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · {{ r.won }} won"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<section class="panel anim">
+    <h2 class="panel-title">What the numbers say</h2>
+    <ul class="insights">
+        <li style="--i: 0"><span class="ins-ico ins-orange">{% include 'erp/partials/icon.html' with name='clock' %}</span><span><strong>{{ s.calls_pending }}</strong> follow-up call{{ s.calls_pending|pluralize }} {{ s.calls_pending|pluralize:"is,are" }} pending. <a href="{% url 'erp:lead_list' %}?follow=calls">Start the day with these</a>.</span></li>
+        <li style="--i: 1"><span class="ins-ico ins-violet">{% include 'erp/partials/icon.html' with name='alert' %}</span><span>A lead with no next date is a lost lead. {% if s.no_date %}<a href="{% url 'erp:lead_list' %}?follow=nodate">{{ s.no_date }} open lead{{ s.no_date|pluralize }}</a> {{ s.no_date|pluralize:"has,have" }} none.{% else %}Every open lead has one now.{% endif %}</span></li>
+        {% if best_source %}
+        <li style="--i: 2"><span class="ins-ico ins-green">{% include 'erp/partials/icon.html' with name='trend' %}</span><span>Best source: <strong>{{ best_source.source.name }}</strong> brought ₹{{ best_source.won_value|inr }} of won work at a {{ best_source.win_rate|inr }}% win rate.</span></li>
+        {% endif %}
+        {% if worst_source and worst_source.win_rate < 60 %}
+        <li style="--i: 3"><span class="ins-ico ins-sky">{% include 'erp/partials/icon.html' with name='phone' %}</span><span><strong>{{ worst_source.source.name }}</strong> converts only {{ worst_source.win_rate|inr }}%. See the <a href="{% url 'erp:lead_source_board' %}">Source Board</a> before you spend more there.</span></li>
+        {% endif %}
+    </ul>
+</section>
+
+</div>
+{% endblock %}

@@ -1,0 +1,100 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ job.job_no }}{% endblock %}
+{% block heading %}{{ job.job_no }} <span class="badge st-{{ job.status }}">{{ job.get_status_display }}</span>{% endblock %}
+{% block subheading %}{{ job.customer.name }} · {{ job.job }}{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+    <a href="{% url 'erp:job_edit' job.pk %}" class="btn btn-primary btn-sm">Edit job</a>
+    <a href="{% url 'erp:jobcard_create' %}?job={{ job.pk }}" class="btn btn-accent btn-sm">+ Make job card</a>
+    <a href="{% url 'erp:payment_create' %}?job={{ job.pk }}" class="btn btn-accent btn-sm">+ Add payment</a>
+    <a href="{% url 'erp:outsource_create' %}?job={{ job.pk }}" class="btn btn-accent btn-sm">+ Send out work</a>
+    {% for code, label in docs %}
+        <a href="{% url 'erp:print_doc' job.pk code %}" class="btn btn-ghost btn-sm">&#128424; {{ label }}</a>
+    {% endfor %}
+    <a href="{% url 'erp:job_delete' job.pk %}" class="btn btn-ghost btn-sm danger-text">Delete</a>
+</div>
+
+<div class="kpis kpis-4">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='orders' %}</span><span class="kpi-label">Total with GST</span><span class="kpi-value">₹{{ job.total|inr:2 }}</span><span class="kpi-note">₹{{ job.amount|inr:2 }} + GST ₹{{ job.gst_amount|inr:2 }}</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span><span class="kpi-label">Received</span><span class="kpi-value">₹{{ job.received|inr:2 }}</span><span class="kpi-note">{{ payments|length }} payment{{ payments|length|pluralize }}</span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">Balance</span><span class="kpi-value">₹{{ job.balance|inr:2 }}</span><span class="kpi-note">{% if job.is_billed %}to collect{% else %}{{ job.get_status_display }}: not billed{% endif %}</span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Your profit</span><span class="kpi-value">₹{{ job.profit|inr }}</span><span class="kpi-note">amount less cost ₹{{ job.cost|inr }}</span></div>
+</div>
+
+<div class="grid-2 align-start">
+    <section class="panel">
+        <h2 class="panel-title">Job details</h2>
+        <dl class="details">
+            <dt>Job no.</dt><dd>{{ job.job_no }}</dd>
+            <dt>Date</dt><dd>{{ job.date|date:"d-M-Y" }}</dd>
+            <dt>Customer</dt><dd><a href="{% url 'erp:customer_detail' job.customer.pk %}">{{ job.customer.name }}</a>{% if job.customer.city %}, {{ job.customer.city }}{% endif %}</dd>
+            <dt>Job</dt><dd>{{ job.job }}</dd>
+            <dt>Size</dt><dd>{{ job.size|default:"-" }}</dd>
+            <dt>Paper</dt><dd>{{ job.paper|default:"-" }}</dd>
+            <dt>GSM</dt><dd>{{ job.gsm|default:"-" }}</dd>
+            <dt>Quantity</dt><dd>{{ job.quantity|inr }} copies</dd>
+            <dt>Rate</dt><dd>₹{{ job.rate|inr:2 }} per copy</dd>
+            <dt>GST</dt><dd>{{ job.gst_percent|pct }}%</dd>
+            <dt>Delivery date</dt><dd>{{ job.delivery_date|date:"d-M-Y"|default:"-" }}</dd>
+            {% if job.notes %}<dt>Notes</dt><dd>{{ job.notes|linebreaksbr }}</dd>{% endif %}
+        </dl>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <h2 class="panel-title">Payments received</h2>
+        </div>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Date</th><th class="num">Amount ₹</th><th>Mode</th><th>Ref</th><th>Note</th><th></th></tr></thead>
+                <tbody>
+                {% for p in payments %}
+                    <tr>
+                        <td class="nowrap">{{ p.date|date:"d-M-Y" }}</td>
+                        <td class="num">₹{{ p.amount|inr:2 }}</td>
+                        <td>{{ p.mode }}</td>
+                        <td>{{ p.reference|default:"-" }}</td>
+                        <td>{{ p.note }}</td>
+                        <td><a href="{% url 'erp:payment_edit' p.pk %}">Edit</a></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="6" class="empty">No payments yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Outside work <small>actual ₹{{ outside_cost|inr }} before GST · your cost ₹{{ job.cost|inr }} (estimate from Print Costing)</small></h2>
+        <a href="{% url 'erp:outsource_create' %}?job={{ job.pk }}" class="btn btn-ghost btn-sm">+ Send out work</a>
+    </div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Out no.</th><th>Status</th><th>Work</th><th>Vendor</th><th>Sent on</th><th>Expected</th><th>Received</th><th class="num">Qty</th><th class="num">Amount ₹</th></tr></thead>
+            <tbody>
+            {% for w in outside %}
+                <tr class="clickable{% if w.late %} row-late{% endif %}" data-href="{% url 'erp:outsource_edit' w.pk %}">
+                    <td><a href="{% url 'erp:outsource_edit' w.pk %}"><strong>{{ w.out_no }}</strong></a></td>
+                    <td><span class="badge st-{{ w.status }}">{{ w.get_status_display }}</span></td>
+                    <td>{{ w.work_type.name }}</td>
+                    <td>{{ w.vendor.name }}</td>
+                    <td class="nowrap">{{ w.date|date:"d-M-Y" }}</td>
+                    <td class="nowrap{% if w.late %} late-text{% endif %}">{{ w.expected_date|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="nowrap">{{ w.received_date|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="num nowrap">{{ w.qty|inr }} {{ w.get_unit_display|lower }}</td>
+                    <td class="num">₹{{ w.amount|inr }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="9" class="empty">Nothing sent outside for this job.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

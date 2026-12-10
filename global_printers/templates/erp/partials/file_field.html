@@ -1,0 +1,16 @@
+{% comment %}One upload field with what is saved now (picture or file link) and a Remove tick.
+Usage: include 'erp/partials/file_field.html' with field=form.image accept='image/*' picture=True
+The form must have enctype="multipart/form-data". Works with Django's ClearableFileInput (name-clear).{% endcomment %}{% load erp_tags %}
+<div class="field file-field{% if field.errors %} has-error{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req">*</span>{% endif %}</label>
+    {% if field.value and field.value.url %}
+    <div class="file-now">
+        {% if picture %}<a href="{{ field.value.url }}" target="_blank" rel="noopener"><img src="{{ field.value.url }}" alt="{{ field.label }}" class="file-thumb"></a>
+        {% else %}<a href="{{ field.value.url }}" target="_blank" rel="noopener" class="file-link">{% include 'erp/partials/icon.html' with name='file' %} {{ field.value.name|basename }}</a>{% endif %}
+        {% if not field.field.required %}<label class="file-remove"><input type="checkbox" name="{{ field.html_name }}-clear" id="{{ field.id_for_label }}_clear"> Remove</label>{% endif %}
+    </div>
+    {% endif %}
+    <input type="file" name="{{ field.html_name }}" id="{{ field.id_for_label }}"{% if accept %} accept="{{ accept }}"{% endif %}>
+    {% if field.help_text %}<small class="help">{{ field.help_text }}</small>{% endif %}
+    {% for error in field.errors %}<small class="error">{{ error }}</small>{% endfor %}
+</div>

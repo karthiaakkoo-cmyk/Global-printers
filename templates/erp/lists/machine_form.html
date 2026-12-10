@@ -1,0 +1,71 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if obj %}{{ obj.code }}{% if obj.machine_type %} · {{ obj.machine_type }}{% endif %} · {{ obj.get_status_display }}{% else %}A machine on the floor. Job cards are planned on it{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" novalidate>
+        {% csrf_token %}
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='info' %}</span>Basic information</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.name %}</div>
+            {% include 'erp/partials/select_add.html' with field=form.machine_type kind='machine-types' %}
+            {% include 'erp/partials/field.html' with field=form.make %}
+            {% include 'erp/partials/field.html' with field=form.model_no %}
+            {% include 'erp/partials/field.html' with field=form.serial_no %}
+        </div>
+        <datalist id="makeNames">{% for v in makes %}<option value="{{ v }}">{% endfor %}</datalist>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span>What it can do</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.colours %}
+            {% include 'erp/partials/field.html' with field=form.coating_unit %}
+            {% include 'erp/partials/field.html' with field=form.max_sheet_size %}
+            {% include 'erp/partials/field.html' with field=form.min_sheet_size %}
+            {% include 'erp/partials/field.html' with field=form.min_gsm %}
+            {% include 'erp/partials/field.html' with field=form.max_gsm %}
+            {% include 'erp/partials/field.html' with field=form.speed_per_hour %}
+            {% include 'erp/partials/field.html' with field=form.day_target %}
+        </div>
+        <p class="muted small">Colours, water coat and GSM are for printing machines; leave them blank for cutting, cover and binding machines. Target per day is counted in the machine type's unit (copies, sheets, covers, books).</p>
+        <datalist id="sheetSizes">{% for v in sheet_sizes %}<option value="{{ v }}">{% endfor %}</datalist>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='gear' %}</span>Service and upkeep</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.purchase_date %}
+            {% include 'erp/partials/field.html' with field=form.last_service %}
+            {% include 'erp/partials/field.html' with field=form.next_service %}
+            {% include 'erp/partials/field.html' with field=form.service_contact %}
+        </div>
+        {% if obj.service_due %}<p class="msg msg-error">Service was due on {{ obj.next_service|date:'d-m-Y' }}.</p>{% endif %}
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='list' %}</span>Other details</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+            {% include 'erp/partials/field.html' with field=form.order %}
+        </div>
+        </div>
+
+        {% if obj and used %}<p class="muted small keep">Used on {{ used }} {{ m.used_label }}. <a href="{% url 'erp:jobcard_list' %}?machine={{ obj.pk }}">See them</a></p>{% endif %}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save machine</button>
+            {% if not obj %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:master_list' m.slug %}" class="btn btn-ghost">Cancel</a>
+            {% if obj %}<a href="{% url 'erp:master_delete' m.slug obj.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% include 'erp/partials/quick_add_dialog.html' %}
+{% endblock %}

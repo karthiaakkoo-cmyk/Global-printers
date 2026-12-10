@@ -1,0 +1,159 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Stock Dashboard{% endblock %}
+{% block heading %}Stock Dashboard{% endblock %}
+{% block subheading %}Stock value, reorders and where the stock goes · as on {{ s.today|date:"d-M-Y" }}{% endblock %}
+
+{% block content %}
+<div class="dash">
+
+<div class="kpis kpis-5">
+    <a href="{% url 'erp:stock_movement_list' %}?movement=inward" class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='box' %}</span><span class="kpi-label">Bought this month</span><span class="kpi-value">₹{{ s.bought_this_month|inr }}</span><span class="kpi-note">inward value</span></a>
+    <a href="{% url 'erp:stock_movement_list' %}?movement=issue" class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Used this month</span><span class="kpi-value">₹{{ s.used_this_month|inr }}</span><span class="kpi-note">issue value</span></a>
+    <a href="{% url 'erp:stock_reorder' %}" class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Stock value now</span><span class="kpi-value">₹{{ s.stock_value|inr }}</span><span class="kpi-note">at your list rates</span></a>
+    <a href="{% url 'erp:stock_reorder' %}?show=reorder" class="kpi kpi-orange"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">To reorder</span><span class="kpi-value">{{ s.to_reorder }}</span><span class="kpi-note">items at or below the level</span></a>
+    <a href="{% url 'erp:stock_movement_list' %}?movement=return" class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Returned</span><span class="kpi-value">{{ s.returned_qty|qty }}</span><span class="kpi-note">qty back to store</span></a>
+</div>
+
+<div class="grid-2 dash-grid">
+    <!-- Last 6 months -->
+    <section class="panel anim">
+        <h2 class="panel-title">Last 6 months <small>value</small></h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Bought ₹</th><th class="num">Used ₹</th></tr></thead>
+                <tbody>
+                {% for r in months %}
+                    <tr><td><strong>{{ r.month|date:"M y" }}</strong></td><td class="num">{{ r.bought|inr }}</td><td class="num">{{ r.used|inr }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">{{ month_totals.bought|inr }}</td><td class="num">{{ month_totals.used|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Bought and used <small>last 6 months</small></h2>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-orders"></i>Bought ₹</span>
+                <span><i class="swatch s-received"></i>Used ₹</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Bought and used value for the last 6 months. Same numbers as the Last 6 months table.">
+                <div class="bar-axis">{% for v in axis %}<span>{{ v|inr }}</span>{% endfor %}<span>0</span></div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in months %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-orders" style="height: {{ r.bought_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · Bought ₹{{ r.bought|inr }}"></div>
+                            <div class="bar s-received" style="height: {{ r.used_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · Used ₹{{ r.used|inr }}"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M y" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Used by machine / place -->
+    <section class="panel anim">
+        <h2 class="panel-title">Used by machine / place</h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Machine / place</th><th class="num">Used ₹</th><th class="num">This month ₹</th></tr></thead>
+                <tbody>
+                {% for r in places %}
+                    <tr>
+                        <td>{% if r.place %}<a href="{% url 'erp:stock_movement_list' %}?movement=issue&amp;place={{ r.place.pk }}"><strong>{{ r.place.name }}</strong></a>{% else %}<span class="muted">(no place typed)</span>{% endif %}</td>
+                        <td class="num">{{ r.used|inr }}</td><td class="num">{{ r.this_month|inr }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="3" class="empty">No machines / places yet.</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">{{ place_totals.used|inr }}</td><td class="num">{{ place_totals.this_month|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Where the stock goes</h2>
+        <div class="panel-body hbars">
+            {% for r in places %}
+            <a class="hbar-row" href="{% url 'erp:stock_movement_list' %}?movement=issue{% if r.place %}&amp;place={{ r.place.pk }}{% endif %}" style="--i: {{ forloop.counter0 }}">
+                <span class="hbar-label"><strong>{% if r.place %}{{ r.place.name }}{% else %}(none){% endif %}</strong></span>
+                <div class="hbar-track"><div class="hbar" style="width: {{ r.bar|floatformat:2 }}%" data-tip="{% if r.place %}{{ r.place.name }}{% else %}No place{% endif %} · ₹{{ r.used|inr }} used" tabindex="0"></div></div>
+                <span class="hbar-value"><strong>₹{{ r.used|inr }}</strong><small>₹{{ r.this_month|inr }} this month</small></span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- Financial year -->
+    <section class="panel anim">
+        <h2 class="panel-title">Financial year <small>{{ fy_start|date:"M Y" }} to {{ fy_end|date:"M Y" }}</small></h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Bought ₹</th><th class="num">Used ₹</th></tr></thead>
+                <tbody>
+                {% for r in fy_rows %}
+                    <tr><td><strong>{{ r.month|date:"M y" }}</strong></td><td class="num">{{ r.bought|inr }}</td><td class="num">{{ r.used|inr }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>FY TOTAL</td><td class="num">{{ fy_totals.bought|inr }}</td><td class="num">{{ fy_totals.used|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Financial year by month</h2>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-orders"></i>Bought ₹</span>
+                <span><i class="swatch s-received"></i>Used ₹</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Bought and used value for each month of the financial year. Same numbers as the table.">
+                <div class="bar-axis">{% for v in fy_axis %}<span>{{ v|inr }}</span>{% endfor %}<span>0</span></div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in fy_rows %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-orders" style="height: {{ r.bought_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · Bought ₹{{ r.bought|inr }}"></div>
+                            <div class="bar s-received" style="height: {{ r.used_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · Used ₹{{ r.used|inr }}"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- What the numbers say -->
+<section class="panel anim">
+    <h2 class="panel-title">What the numbers say</h2>
+    <ul class="insights">
+        <li style="--i: 0"><span class="ins-ico ins-orange">{% include 'erp/partials/icon.html' with name='alert' %}</span><span>
+            {% if reorder_rows %}<strong>{{ s.to_reorder }}</strong> item{{ s.to_reorder|pluralize }} at or below the reorder level:
+                {% for r in reorder_rows|slice:":6" %}<strong>{{ r.item.code }}</strong> ({{ r.stock_now|qty }} {{ r.item.unit }}){% if not forloop.last %}, {% endif %}{% endfor %}{% if reorder_rows|length > 6 %} and more{% endif %}.
+                Open <a href="{% url 'erp:stock_reorder' %}?show=reorder">Stock &amp; Reorder</a> and place the order.
+            {% else %}No item is at or below its reorder level. Nothing to buy today.{% endif %}
+        </span></li>
+        {% if top_place and top_place.used %}
+        <li style="--i: 1"><span class="ins-ico ins-violet">{% include 'erp/partials/icon.html' with name='printer' %}</span><span>Most stock goes to <strong>{% if top_place.place %}{{ top_place.place.name }}{% else %}rows with no place{% endif %}</strong>: ₹{{ top_place.used|inr }} so far.</span></li>
+        {% endif %}
+        {% if top_value %}
+        <li style="--i: 2"><span class="ins-ico ins-green">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span>Most money is held in
+            {% for r in top_value|slice:":3" %}<strong>{{ r.item.code }}</strong> (₹{{ r.value|inr }}){% if not forloop.last %}, {% endif %}{% endfor %}.</span></li>
+        {% endif %}
+        <li style="--i: 3"><span class="ins-ico ins-sky">{% include 'erp/partials/icon.html' with name='file' %}</span><span>Enter every issue on the day it happens. Stock that is not entered is stock that goes missing.</span></li>
+    </ul>
+</section>
+
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% comment %}A dropdown from a Master Data list with a "+" that adds a new name without leaving the page.
+   Usage: { % include 'erp/partials/select_add.html' with field=form.source kind='lead-sources' % }
+   parent='id_section' sends that dropdown's value with the new name (a category goes under the picked section).{% endcomment %}
+<div class="field select-add{% if field.errors %} has-error{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req">*</span>{% endif %}</label>
+    <div class="select-add-row">
+        {{ field }}
+        {% if can_add %}<button type="button" class="btn-plus" data-quick-add="{% url 'erp:master_quick_add' kind %}" data-target="{{ field.id_for_label }}"{% if parent %} data-parent="{{ parent }}"{% endif %} data-label="{{ field.label }}" title="Add a new {{ field.label|lower }}" aria-label="Add a new {{ field.label|lower }}">{% include 'erp/partials/icon.html' with name='plus' %}</button>{% endif %}
+    </div>
+    {% for error in field.errors %}<small class="error">{{ error }}</small>{% endfor %}
+</div>

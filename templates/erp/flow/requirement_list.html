@@ -1,0 +1,46 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Material requirement{% endblock %}
+{% block heading %}Material requirement{% endblock %}
+{% block subheading %}With material job cards: enter the paper / plate / ink each job needs, then issue it{% endblock %}
+
+{% block content %}
+{% include 'erp/partials/summary_cards.html' %}
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">{% if show == 'none' %}Job cards without requirement{% else %}Job cards{% endif %}</h2>
+        {% if can_edit %}<a href="{% url 'erp:material_issue_create' %}" class="btn btn-accent btn-sm">+ Material issue</a>{% endif %}
+    </div>
+    <form method="get" class="filters">
+        {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+        <input type="search" name="q" value="{{ q }}" placeholder="Search card no., customer, job..." aria-label="Search">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:requirement_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Card no.</th><th>Date</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>Stage</th><th class="num">Total req</th><th class="num">Issued</th><th>Requirement</th><th></th></tr></thead>
+            <tbody>
+            {% for c in page %}
+                <tr>
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
+                    <td>{{ c.customer.name }}</td>
+                    <td>{{ c.job }}</td>
+                    <td class="num">{{ c.planned_qty|inr }}</td>
+                    <td>{{ c.get_stage_display }}</td>
+                    <td class="num">{% if c.n_rows %}{{ c.req_total|floatformat:"-2" }}{% else %}-{% endif %}</td>
+                    <td class="num">{% if c.n_rows %}{{ c.issued_total|floatformat:"-2" }}{% else %}-{% endif %}</td>
+                    <td>{% if c.req_status == 'none' %}<span class="badge st-repair">Not entered</span>{% elif c.req_status == 'done' %}<span class="badge st-active">Fully issued</span>{% elif c.req_status == 'part' %}<span class="badge st-clear">Part issued</span>{% else %}<span class="badge st-none">Entered</span>{% endif %}</td>
+                    <td class="nowrap"><a href="{% url 'erp:requirement_entry' c.pk %}" class="btn btn-ghost btn-sm">{% if c.n_rows %}Open{% else %}+ Requirement{% endif %}</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="10" class="empty">No job cards{% if q or show %} for this search{% endif %}.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

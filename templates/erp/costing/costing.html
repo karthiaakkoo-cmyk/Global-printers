@@ -1,0 +1,148 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Print Costing{% endblock %}
+{% block heading %}Print Costing{% endblock %}
+{% block subheading %}Quantity, sheet size, paper, colours and finishing give the cost and the rate per copy{% endblock %}
+
+{% block content %}
+{# GET form: numbers update live (erp.js); the Calculate button works without JavaScript. #}
+<form method="get" id="costingForm" class="costing" data-calc-url="{% url 'erp:costing' %}">
+
+<p class="calc-status" id="calcStatus" role="status" aria-live="polite">{% if form.errors %}Please fix the highlighted values.{% endif %}</p>
+
+<div class="cs-top">
+
+    <div class="cs-col">
+    <!-- ===== Inputs (cream boxes) ===== -->
+    <section class="panel">
+        <div class="cs-head"><h2 class="panel-title">&#9998; Type the job here</h2><span class="cs-note">Cream boxes are editable job &amp; shop rates</span></div>
+        <div class="panel-body">
+            <h3 class="cs-sec">Job</h3>
+            <div class="cs-grid c4">
+                {% include 'erp/costing/_cf.html' with field=form.job_name span=2 %}
+                {% include 'erp/costing/_cf.html' with field=form.quantity %}
+                {% include 'erp/costing/_cf.html' with field=form.sides %}
+                {% include 'erp/costing/_cf.html' with field=form.ups span=2 %}
+                {% include 'erp/costing/_cf.html' with field=form.sheet_width %}
+                {% include 'erp/costing/_cf.html' with field=form.sheet_height %}
+            </div>
+
+            <div class="cs-pair">
+                <div>
+                    <h3 class="cs-sec">Paper</h3>
+                    <div class="cs-grid c3">
+                        {% include 'erp/costing/_cf.html' with field=form.gsm %}
+                        {% include 'erp/costing/_cf.html' with field=form.paper_rate_per_kg %}
+                        {% include 'erp/costing/_cf.html' with field=form.wastage_percent %}
+                    </div>
+                </div>
+                <div>
+                    <h3 class="cs-sec">Printing</h3>
+                    <div class="cs-grid c4">
+                        {% include 'erp/costing/_cf.html' with field=form.colours %}
+                        {% include 'erp/costing/_cf.html' with field=form.plate_cost %}
+                        {% include 'erp/costing/_cf.html' with field=form.printing_rate %}
+                        {% include 'erp/costing/_cf.html' with field=form.make_ready %}
+                    </div>
+                </div>
+            </div>
+
+            <h3 class="cs-sec">Finishing and other</h3>
+            <div class="cs-grid c4">
+                {% include 'erp/costing/_cf.html' with field=form.lamination_rate %}
+                {% include 'erp/costing/_cf.html' with field=form.lamination_sides %}
+                {% include 'erp/costing/_cf.html' with field=form.cutting_rate %}
+                {% include 'erp/costing/_cf.html' with field=form.folding_rate %}
+                {% include 'erp/costing/_cf.html' with field=form.binding_rate %}
+                {% include 'erp/costing/_cf.html' with field=form.design_cost %}
+                {% include 'erp/costing/_cf.html' with field=form.delivery_cost %}
+            </div>
+
+            <h3 class="cs-sec">Price</h3>
+            <div class="cs-grid c3">
+                {% include 'erp/costing/_cf.html' with field=form.overhead_percent %}
+                {% include 'erp/costing/_cf.html' with field=form.profit_percent %}
+                {% include 'erp/costing/_cf.html' with field=form.gst_percent %}
+            </div>
+
+            <div class="cs-actions">
+                <button type="submit" class="btn btn-primary btn-sm">Calculate</button>
+                <a href="{% url 'erp:costing' %}" class="btn btn-ghost btn-sm">Reset to default rates</a>
+                <span class="cs-note">Default rates come from <a href="{% url 'erp:settings' %}">Settings</a>.</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Quote line -->
+    <section class="panel">
+        <h2 class="panel-title">&#128203; Quote line (copy this to the customer)</h2>
+        <div class="panel-body quote-line">
+            <p id="quoteLine" data-out="quote_line">{{ r.quote_line }}</p>
+            <div class="cs-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="copyQuote">Copy quote line</button>
+                <a href="{{ job_url }}" class="btn btn-accent btn-sm" id="jobLink" data-out-href="job_url">Create quotation from this costing &rarr;</a>
+            </div>
+        </div>
+    </section>
+    </div>
+
+    <!-- ===== Results ===== -->
+    <section class="panel">
+        <div class="cs-head"><h2 class="panel-title">&#9989; Cost and price</h2><span class="cs-note">Live breakdown</span></div>
+        <div class="panel-body">
+            <div class="cs-stats">
+                <div><span>Printing sheets</span><b data-out="sheets">{{ r.sheets|inr }}</b><small>with wastage</small></div>
+                <div><span>Paper weight kg</span><b data-out="paper_kg">{{ r.paper_kg|inr:1 }}</b><small>sheets x size x GSM</small></div>
+                <div><span>Impressions</span><b data-out="impressions">{{ r.impressions|inr }}</b><small>sheets x sides</small></div>
+            </div>
+
+            <div class="cs-pair even">
+                <div>
+                    <h3 class="cs-sec">Cost</h3>
+                    <table class="cs-lines">
+                        <tr><td>Paper ₹</td><td data-out="paper">{% if r %}₹{{ r.paper|inr }}{% endif %}</td></tr>
+                        <tr><td>Plates ₹</td><td data-out="plates">{% if r %}₹{{ r.plates|inr }}{% endif %}</td></tr>
+                        <tr><td>Printing ₹</td><td data-out="printing">{% if r %}₹{{ r.printing|inr }}{% endif %}</td></tr>
+                        <tr><td>Lamination ₹</td><td data-out="lamination">{% if r %}₹{{ r.lamination|inr }}{% endif %}</td></tr>
+                        <tr><td>Cut, fold, bind ₹</td><td data-out="finishing">{% if r %}₹{{ r.finishing|inr }}{% endif %}</td></tr>
+                        <tr><td>Design + delivery ₹</td><td data-out="design_delivery">{% if r %}₹{{ r.design_delivery|inr }}{% endif %}</td></tr>
+                        <tr><td>Extra components ₹</td><td data-out="extras_total">{% if r %}₹{{ r.extras_total|inr }}{% endif %}</td></tr>
+                        <tr><td>Overhead ₹</td><td data-out="overhead">{% if r %}₹{{ r.overhead|inr }}{% endif %}</td></tr>
+                        <tr class="hl"><td>Total cost ₹</td><td data-out="total_cost">{% if r %}₹{{ r.total_cost|inr }}{% endif %}</td></tr>
+                    </table>
+                </div>
+                <div>
+                    <h3 class="cs-sec">Price to quote</h3>
+                    <table class="cs-lines">
+                        <tr class="hl"><td>Price before GST ₹</td><td data-out="price">{% if r %}₹{{ r.price|inr }}{% endif %}</td></tr>
+                        <tr class="hl"><td>Rate per copy ₹</td><td data-out="rate_per_copy">{% if r %}₹{{ r.rate_per_copy|inr:2 }}{% endif %}</td></tr>
+                        <tr><td>Rate / 1,000 copies</td><td data-out="rate_per_1000">{% if r %}₹{{ r.rate_per_1000|inr }}{% endif %}</td></tr>
+                        <tr><td>GST ₹</td><td data-out="gst">{% if r %}₹{{ r.gst|inr }}{% endif %}</td></tr>
+                        <tr class="hl"><td>Total with GST ₹</td><td data-out="total_with_gst">{% if r %}₹{{ r.total_with_gst|inr }}{% endif %}</td></tr>
+                        <tr class="strong"><td>Your profit ₹</td><td class="good" data-out="profit">{% if r %}₹{{ r.profit|inr }}{% endif %}</td></tr>
+                    </table>
+                    <p class="cs-note">Use Rate per copy in Quotations</p>
+                </div>
+            </div>
+
+            <h3 class="cs-sec">Extra components</h3>
+            <table class="cs-extras extras">
+                <thead><tr><th>Component</th><th>₹ amount</th><th>Charged per</th><th class="num">₹ this job</th></tr></thead>
+                <tbody>
+                {% for row, cost in extra_rows %}
+                    <tr>
+                        <td>{{ row.0 }}</td>
+                        <td>{{ row.1 }}</td>
+                        <td>{{ row.2 }}</td>
+                        <td class="num" data-extra="{{ forloop.counter0 }}">{% if cost is not None %}₹{{ cost|inr }}{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+</form>
+{% endblock %}

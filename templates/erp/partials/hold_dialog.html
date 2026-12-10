@@ -1,0 +1,14 @@
+{# Pop-up: picking "On hold" in a desk Status dropdown asks why (erp.js "Hold remarks"). #}
+{# The dropdown needs data-hold-ask="<card no.>" and its form a hidden input name="hold_reason". #}
+<dialog class="quick-add" id="holdAsk" aria-labelledby="holdAskTitle">
+    <form method="dialog" class="quick-add-body">
+        <h3 id="holdAskTitle">Put on hold</h3>
+        <label for="holdAskText" class="dk-sub">Remarks: why is it on hold?</label>
+        <textarea id="holdAskText" rows="3" maxlength="200" placeholder="e.g. Paper not come, machine repair, waiting for customer"></textarea>
+        <small class="error" id="holdAskError" hidden>Type the remarks.</small>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent btn-sm" value="save">Hold ⏸</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-hold-cancel>Cancel</button>
+        </div>
+    </form>
+</dialog>

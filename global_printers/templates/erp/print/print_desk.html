@@ -1,0 +1,47 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Print Desk{% endblock %}
+{% block heading %}Print Desk{% endblock %}
+{% block subheading %}Quotation, Tax Invoice, Delivery Challan and Job Card on A4{% endblock %}
+
+{% block content %}
+<section class="panel narrow">
+    <h2 class="panel-title">Choose a job and a document</h2>
+    <form method="get" class="panel-body">
+        <div class="form-grid two">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.job %}</div>
+            {% include 'erp/partials/field.html' with field=form.doc %}
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Open for printing &rarr;</button>
+        </div>
+        <p class="muted small">The document opens in a new tab. Click <strong>Print</strong> there, or press Ctrl + P, and choose A4. Choose "Save as PDF" to send it on WhatsApp or email.</p>
+    </form>
+</section>
+
+<section class="panel">
+    <h2 class="panel-title">Recent jobs</h2>
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead><tr><th>Job no.</th><th>Customer</th><th>Job</th><th class="num">Total ₹</th><th>Status</th><th>Print</th></tr></thead>
+            <tbody>
+            {% for j in recent %}
+                <tr>
+                    <td><a href="{% url 'erp:job_detail' j.pk %}">{{ j.job_no }}</a></td>
+                    <td>{{ j.customer.name }}</td>
+                    <td>{{ j.job }}</td>
+                    <td class="num">₹{{ j.total|inr }}</td>
+                    <td><span class="badge st-{{ j.status }}">{{ j.get_status_display }}</span></td>
+                    <td class="print-links">
+                        {% for code, label in docs %}<a href="{% url 'erp:print_doc' j.pk code %}">{{ label }}</a>{% endfor %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="empty">No jobs yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

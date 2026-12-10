@@ -1,0 +1,12 @@
+<tr class="mr-row{% if f.errors %} has-error{% endif %}">
+    <td class="jc-sno">{{ n }}{% for h in f.hidden_fields %}{{ h }}{% endfor %}</td>
+    <td>{{ f.particulars }}{% for e in f.particulars.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+    <td class="mr-mat">{{ f.item }}{% for e in f.item.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+    <td class="num">{{ f.copies }}{% for e in f.copies.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+    <td class="num">{{ f.ups }}{% for e in f.ups.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+    <td class="num">{{ f.waste_pct }}{% for e in f.waste_pct.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+    <td class="num">{{ f.qty }}{% for e in f.qty.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+    <td class="num">{% if f.done %}{{ f.done.issued_qty|floatformat:"-2" }}{% else %}-{% endif %}</td>
+    <td>{% if f.done %}{% if f.done.balance == 0 %}<span class="badge st-active">Issued</span>{% elif f.done.issued_qty %}<span class="badge st-clear">Part</span>{% else %}<span class="badge st-none">To issue</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
+    <td class="nowrap">{% if f.instance.pk and f.instance.is_issued_any %}<small class="muted">Issued</small>{% elif f.instance.pk %}<label class="mat-del">{{ f.DELETE }} Remove</label>{% else %}<button type="button" class="mr-del" data-del-req aria-label="Remove row">✕</button>{% endif %}</td>
+</tr>

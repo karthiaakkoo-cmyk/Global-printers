@@ -1,0 +1,92 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if obj %}{{ obj.code }} · {{ obj.get_vendor_type_display }}{% else %}Someone you buy from. Purchase bills and the supplier ledger use this{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='info' %}</span>Basic information</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.name %}</div>
+            {% include 'erp/partials/field.html' with field=form.vendor_type %}
+            {% include 'erp/partials/select_add.html' with field=form.category kind='item-categories' %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='card' %}</span>Contact details</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.contact_person %}
+            {% include 'erp/partials/field.html' with field=form.phone %}
+            {% include 'erp/partials/field.html' with field=form.alt_phone %}
+            {% include 'erp/partials/field.html' with field=form.email %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='pin' %}</span>Address</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.address %}</div>
+            {% include 'erp/partials/select_add.html' with field=form.city kind='cities' %}
+            {% include 'erp/partials/field.html' with field=form.pincode %}
+            {% include 'erp/partials/select_add.html' with field=form.district kind='districts' %}
+            {% include 'erp/partials/select_add.html' with field=form.state kind='states' %}
+            {% include 'erp/partials/select_add.html' with field=form.country kind='countries' %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='file' %}</span>Tax details</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.gstin %}
+            {% include 'erp/partials/field.html' with field=form.pan %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span>Payment terms and bank</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.credit_days %}
+            {% include 'erp/partials/field.html' with field=form.credit_limit %}
+            {% include 'erp/partials/field.html' with field=form.bank_name %}
+            {% include 'erp/partials/field.html' with field=form.account_name %}
+            {% include 'erp/partials/field.html' with field=form.account_no %}
+            {% include 'erp/partials/field.html' with field=form.ifsc %}
+            {% include 'erp/partials/field.html' with field=form.upi_id %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='file' %}</span>Image and document</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/file_field.html' with field=form.image accept='.jpg,.jpeg,.png,.webp' picture=True %}</div>
+            <div class="span-2">{% include 'erp/partials/file_field.html' with field=form.document accept='.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx' %}</div>
+        </div>
+        <p class="muted small">Up to 5 MB each. Click the picture or file name to open it.</p>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='list' %}</span>Other details</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        </div>
+
+        {% if obj and used %}<p class="muted small keep">Used on {{ used }} {{ m.used_label }}. <a href="{% url 'erp:purchase_list' %}?supplier={{ obj.pk }}">See them</a></p>{% endif %}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save vendor</button>
+            {% if not obj %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:master_list' m.slug %}" class="btn btn-ghost">Cancel</a>
+            {% if obj %}<a href="{% url 'erp:master_delete' m.slug obj.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% include 'erp/partials/quick_add_dialog.html' %}
+{% endblock %}

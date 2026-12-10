@@ -1,0 +1,151 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Production Dashboard{% endblock %}
+{% block heading %}Production Dashboard{% endblock %}
+{% block subheading %}Output, waste and hours by month and by operator · as on {{ s.today|date:"d-M-Y" }}{% endblock %}
+
+{% block content %}
+<div class="dash">
+
+<div class="kpis kpis-5">
+    <a href="{% url 'erp:jobcard_list' %}" class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Job cards this month</span><span class="kpi-value">{{ s.cards_this_month }}</span><span class="kpi-note">{{ s.today|date:"F Y" }}</span></a>
+    <a href="{% url 'erp:jobcard_list' %}" class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Good copies this month</span><span class="kpi-value">{{ s.good_this_month|inr }}</span><span class="kpi-note">copies</span></a>
+    <a href="{% url 'erp:machine_board' %}" class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">Waste this month</span><span class="kpi-value">{{ s.waste_pct_this_month|inr:1 }}%</span><span class="kpi-note">waste ÷ (good + waste)</span></a>
+    <a href="{% url 'erp:machine_board' %}" class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">Machine hours</span><span class="kpi-value">{{ s.hours_this_month|inr:1 }}</span><span class="kpi-note">this month</span></a>
+    <a href="{% url 'erp:jobcard_list' %}?status=running" class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Running now</span><span class="kpi-value">{{ s.running_now }}</span><span class="kpi-note">job cards</span></a>
+</div>
+
+<div class="grid-2 dash-grid">
+    <!-- Last 6 months -->
+    <section class="panel anim">
+        <h2 class="panel-title">Last 6 months</h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Good copies</th><th class="num">Waste qty</th><th class="num">Hours</th></tr></thead>
+                <tbody>
+                {% for r in months %}
+                    <tr><td><strong>{{ r.month|date:"M y" }}</strong></td><td class="num">{{ r.good|inr }}</td><td class="num">{{ r.waste|inr }}</td><td class="num">{{ r.hours|inr:1 }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">{{ month_totals.good|inr }}</td><td class="num">{{ month_totals.waste|inr }}</td><td class="num">{{ month_totals.hours|inr:1 }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <!-- Output and waste chart -->
+    <section class="panel anim">
+        <h2 class="panel-title">Output and waste <small>last 6 months</small></h2>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-good"></i>Good copies</span>
+                <span><i class="swatch s-waste"></i>Waste qty</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Good copies and waste for the last 6 months. Same numbers as the Last 6 months table.">
+                <div class="bar-axis">{% for v in axis %}<span>{{ v|inr }}</span>{% endfor %}<span>0</span></div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in months %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-good" style="height: {{ r.good_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · Good {{ r.good|inr }}"></div>
+                            <div class="bar s-waste s-received" style="height: {{ r.waste_pct_bar|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · Waste {{ r.waste|inr }}"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M y" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Output by operator -->
+    <section class="panel anim">
+        <h2 class="panel-title">Output by operator</h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Operator</th><th class="num">Job cards</th><th class="num">Good copies</th><th class="num">Waste qty</th><th class="num">Waste %</th><th class="num">Output / hour</th></tr></thead>
+                <tbody>
+                {% for r in operators %}
+                    <tr><td><a href="{% url 'erp:jobcard_list' %}?operator={{ r.operator.pk }}"><strong>{{ r.operator.name }}</strong></a></td><td class="num">{{ r.cards }}</td><td class="num">{{ r.good|inr }}</td><td class="num">{{ r.waste|inr }}</td><td class="num">{{ r.waste_pct|inr:1 }}%</td><td class="num">{{ r.output_per_hour|inr }}</td></tr>
+                {% empty %}
+                    <tr><td colspan="6" class="empty">No operators yet.</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">{{ op_totals.cards }}</td><td class="num">{{ op_totals.good|inr }}</td><td class="num">{{ op_totals.waste|inr }}</td><td class="num">{{ op_totals.waste_pct|inr:1 }}%</td><td class="num">{{ op_totals.output_per_hour|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Good copies by operator</h2>
+        <div class="panel-body hbars">
+            {% for r in operators %}
+            <a class="hbar-row" href="{% url 'erp:jobcard_list' %}?operator={{ r.operator.pk }}" style="--i: {{ forloop.counter0 }}">
+                <span class="hbar-label"><strong>{{ r.operator.name }}</strong></span>
+                <div class="hbar-track"><div class="hbar" style="width: {{ r.good_bar|floatformat:2 }}%" data-tip="{{ r.operator.name }} · {{ r.good|inr }} good · {{ r.waste|inr }} waste" tabindex="0"></div></div>
+                <span class="hbar-value"><strong>{{ r.good|inr }}</strong><small>waste {{ r.waste_pct|inr:1 }}%</small></span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- Financial year -->
+    <section class="panel anim">
+        <h2 class="panel-title">Financial year <small>{{ fy_start|date:"M Y" }} to {{ fy_end|date:"M Y" }}</small></h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Good copies</th><th class="num">Waste qty</th><th class="num">Hours</th></tr></thead>
+                <tbody>
+                {% for r in fy_rows %}
+                    <tr><td><strong>{{ r.month|date:"M y" }}</strong></td><td class="num">{{ r.good|inr }}</td><td class="num">{{ r.waste|inr }}</td><td class="num">{{ r.hours|inr:1 }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>FY TOTAL</td><td class="num">{{ fy_totals.good|inr }}</td><td class="num">{{ fy_totals.waste|inr }}</td><td class="num">{{ fy_totals.hours|inr:1 }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Financial year by month</h2>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-good"></i>Good copies</span>
+                <span><i class="swatch s-waste"></i>Waste qty</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Good copies and waste for each month of the financial year. Same numbers as the table.">
+                <div class="bar-axis">{% for v in fy_axis %}<span>{{ v|inr }}</span>{% endfor %}<span>0</span></div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in fy_rows %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-good" style="height: {{ r.good_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · Good {{ r.good|inr }}"></div>
+                            <div class="bar s-waste s-received" style="height: {{ r.waste_pct_bar|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · Waste {{ r.waste|inr }}"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- What the numbers say -->
+<section class="panel anim">
+    <h2 class="panel-title">What the numbers say</h2>
+    <ul class="insights">
+        <li style="--i: 0"><span class="ins-ico ins-orange">{% include 'erp/partials/icon.html' with name='alert' %}</span><span>Waste this month is <strong>{{ s.waste_pct_this_month|inr:1 }}%</strong>. Every 1% saved goes straight to profit.</span></li>
+        {% if best_machine and best_machine.output_per_hour %}
+        <li style="--i: 1"><span class="ins-ico ins-green">{% include 'erp/partials/icon.html' with name='trend' %}</span><span>Fastest machine: <strong>{{ best_machine.machine.name }}</strong> at {{ best_machine.output_per_hour|inr }} good copies per hour.</span></li>
+        {% endif %}
+        {% if worst_waste %}
+        <li style="--i: 2"><span class="ins-ico ins-violet">{% include 'erp/partials/icon.html' with name='printer' %}</span><span>Most waste: <strong>{{ worst_waste.machine.name }}</strong> at {{ worst_waste.waste_pct|inr:1 }}%. See the <a href="{% url 'erp:machine_board' %}">Machine Board</a>.</span></li>
+        {% endif %}
+        <li style="--i: 3"><span class="ins-ico ins-sky">{% include 'erp/partials/icon.html' with name='customers' %}</span><span>Compare output per hour between operators on the same machine before you blame the machine.</span></li>
+    </ul>
+</section>
+
+</div>
+{% endblock %}

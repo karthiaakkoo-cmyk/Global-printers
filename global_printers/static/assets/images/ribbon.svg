@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620">
+  <!-- Decorative "paper ribbon" for the ERP background (two twisting bands of sheets + CMYK dots) -->
+  <defs>
+    <linearGradient id="ga" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#93c5fd" stop-opacity="0"/>
+      <stop offset="0.3" stop-color="#60a5fa" stop-opacity="0.9"/>
+      <stop offset="0.7" stop-color="#6366f1"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="gb" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a5b4fc" stop-opacity="0"/>
+      <stop offset="0.4" stop-color="#818cf8" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#c4b5fd"/>
+    </linearGradient>
+    <path id="a" d="M-40 560 C 160 560 260 330 470 300 S 780 110 1040 70" fill="none" stroke="url(#ga)" stroke-width="2.2" stroke-linecap="round"/>
+    <path id="b" d="M-40 330 C 200 300 300 470 520 420 S 820 170 1040 240" fill="none" stroke="url(#gb)" stroke-width="1.8" stroke-linecap="round"/>
+  </defs>
+  <g opacity="0.9">
+    <use href="#a"/>
+    <use href="#a" transform="translate(4 7)"/>
+    <use href="#a" transform="translate(8 14)"/>
+    <use href="#a" transform="translate(12 21)"/>
+    <use href="#a" transform="translate(16 28)"/>
+    <use href="#a" transform="translate(20 35)"/>
+    <use href="#a" transform="translate(24 42)"/>
+    <use href="#a" transform="translate(28 49)"/>
+    <use href="#a" transform="translate(32 56)"/>
+    <use href="#a" transform="translate(36 63)"/>
+    <use href="#a" transform="translate(40 70)"/>
+    <use href="#a" transform="translate(44 77)"/>
+    <use href="#a" transform="translate(48 84)"/>
+    <use href="#a" transform="translate(52 91)"/>
+    <use href="#a" transform="translate(56 98)"/>
+    <use href="#a" transform="translate(60 105)"/>
+  </g>
+  <g opacity="0.55">
+    <use href="#b"/>
+    <use href="#b" transform="translate(-3 8)"/>
+    <use href="#b" transform="translate(-6 16)"/>
+    <use href="#b" transform="translate(-9 24)"/>
+    <use href="#b" transform="translate(-12 32)"/>
+    <use href="#b" transform="translate(-15 40)"/>
+    <use href="#b" transform="translate(-18 48)"/>
+    <use href="#b" transform="translate(-21 56)"/>
+    <use href="#b" transform="translate(-24 64)"/>
+    <use href="#b" transform="translate(-27 72)"/>
+  </g>
+  <!-- CMYK dots -->
+  <g opacity="0.75">
+    <circle cx="820" cy="120" r="14" fill="#38bdf8"/>
+    <circle cx="852" cy="138" r="10" fill="#e879f9"/>
+    <circle cx="874" cy="112" r="7" fill="#facc15"/>
+    <circle cx="896" cy="134" r="5" fill="#334155"/>
+    <circle cx="640" cy="250" r="4" fill="#818cf8"/>
+    <circle cx="700" cy="215" r="3" fill="#a78bfa"/>
+    <circle cx="560" cy="290" r="3" fill="#60a5fa"/>
+  </g>
+</svg>

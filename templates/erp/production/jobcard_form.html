@@ -1,0 +1,155 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if card %}{{ card.customer.name }} · {{ card.job }}{% endif %}{% endblock %}
+
+{% block content %}
+{# Job card sheet: header boxes, Particulars table, Materials table, print / binding details, footer with Submit. #}
+<form method="post" id="jobCardForm" class="jc-sheet" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+    {% if form.errors %}<div class="msg msg-error">Please check the boxes marked in red.</div>{% endif %}
+
+    <!-- ===== Header ===== -->
+    <section class="panel jc-block">
+        <div class="jc-head">
+            <div class="field"><label>Job card no.</label><div class="jc-ro jc-no">{% if card %}{{ card.card_no }}{% else %}{{ next_no }}{% endif %}</div></div>
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% if card %}<div class="field"><label>Created on</label><div class="jc-ro">{{ card.created_at|date:"d-m-Y H:i" }}</div></div>{% else %}<div class="field"><label>Created by</label><div class="jc-ro">{{ request.user.get_full_name|default:request.user.username }}</div></div>{% endif %}
+            <div class="field-with-link jc-cust">
+                {% include 'erp/partials/field.html' with field=form.customer %}
+                <a href="{% url 'erp:customer_create' %}" class="btn btn-accent jc-add" title="New customer" aria-label="New customer">{% include 'erp/partials/icon.html' with name='plus' %}</a>
+            </div>
+            {% include 'erp/partials/field.html' with field=form.product_type %}
+            {% include 'erp/partials/field.html' with field=form.job_kind %}
+            {% include 'erp/partials/field.html' with field=form.processing_type %}
+            {% include 'erp/partials/field.html' with field=form.plate_type %}
+
+            {{ form.job_order }}{% for e in form.job_order.errors %}<small class="error">Quotation: {{ e }}</small>{% endfor %}
+            {% include 'erp/partials/field.html' with field=form.contact_no %}
+        </div>
+    </section>
+
+    {% if not card %}
+    <!-- ===== The customer's earlier jobs, with Reprint (filled by erp.js when a customer is picked) ===== -->
+    <section class="panel jc-block jc-history" id="jcHistory" hidden data-url="{% url 'erp:jobcard_customer_jobs' 0 %}">
+        <h3 class="jc-title">Existing jobs <span class="jc-h-name" data-h-name></span></h3>
+        <div class="jc-scroll">
+        <table class="jc-table jc-h-table">
+            <thead><tr><th>Card no.</th><th>Date</th><th class="jc-wide">Job name</th><th>Size</th><th>Copies</th><th>Total ₹</th><th>Status</th><th></th></tr></thead>
+            <tbody></tbody>
+        </table>
+        </div>
+        <p class="jc-h-empty muted" hidden>No earlier jobs for this customer.</p>
+    </section>
+    {% endif %}
+
+    <!-- ===== Particulars ===== -->
+    <section class="panel jc-block">
+        <h3 class="jc-title">Paper details</h3>
+        <div class="jc-scroll">
+        <table class="jc-table">
+            <thead><tr>
+                <th class="jc-sno">S.No</th><th class="jc-wide">Job name <span class="req">*</span></th><th>Colour</th><th>Size</th><th>GSM</th>
+                <th>No. of copies <span class="req">*</span></th><th>Sheets</th><th>Attachment</th>
+                <th>Total ₹</th><th>Advance ₹</th><th>Balance ₹</th>
+            </tr></thead>
+            <tbody><tr>
+                <td class="jc-sno">1</td>
+                {% for f in form.particulars %}
+                <td class="{% if f.errors %}has-error{% endif %}{% if forloop.first %} jc-wide{% endif %}{% if f.name == 'attachment' %} jc-file{% endif %}">{% if f.name == 'attachment' %}<label class="jc-file-btn" title="PDF, image, CDR, AI, PSD or ZIP, up to 20 MB">{% include 'erp/partials/icon.html' with name='file' %}<span data-file-name>{% if f.value and f.value.url %}Change file{% else %}Attach file{% endif %}</span><input type="file" name="{{ f.html_name }}" id="{{ f.id_for_label }}"></label>{% if f.value and f.value.url %}<span class="jc-file-now"><a href="{{ f.value.url }}" target="_blank" rel="noopener" title="{{ f.value.name|basename }}">View</a><label><input type="checkbox" name="{{ f.html_name }}-clear"> Remove</label></span>{% endif %}{% else %}{{ f }}{% endif %}{% for e in f.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+                {% endfor %}
+                <td><div class="jc-ro jc-num" id="cardBalance">₹{{ card.balance|default:0|inr:2 }}</div></td>
+            </tr></tbody>
+        </table>
+        </div>
+        <div class="jc-paper-more" data-jc-section="paper">
+            <div class="tick-grid jc-ticks">
+                {% include 'erp/partials/field.html' with field=form.paper_size %}
+                {% include 'erp/partials/field.html' with field=form.sides %}
+            </div>
+            {% include 'erp/partials/field.html' with field=form.paper_details %}
+        </div>
+    </section>
+
+    <!-- ===== Materials + print details ===== -->
+    <div class="jc-row2">
+        <section class="panel jc-block" data-jc-section="materials">
+            <h3 class="jc-title">Materials needed</h3>
+            {{ materials.management_form }}
+            {% for e in materials.non_form_errors %}<div class="msg msg-error">{{ e }}</div>{% endfor %}
+            <table class="jc-table">
+                <thead><tr><th class="jc-sno">S.No</th><th class="jc-wide">Material</th><th>Qty needed</th><th>Action</th></tr></thead>
+                <tbody>
+                {% for f in materials %}
+                    <tr{% if f.errors %} class="has-error"{% endif %}>
+                        <td class="jc-sno">{{ forloop.counter }}</td>
+                        <td class="jc-wide">{% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}{{ f.item }}{% for e in f.item.errors %}<small class="error">{{ e }}</small>{% endfor %}{% for e in f.non_field_errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+                        <td>{{ f.qty }}{% for e in f.qty.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+                        <td>{% if f.instance.pk %}{% if f.instance.issue_id %}<small class="muted">Issued</small>{% else %}<label class="mat-del">{{ f.DELETE }} Remove</label>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="panel jc-block" data-jc-section="plates">
+            <h3 class="jc-title">Paper and plates</h3>
+            <div class="tick-grid jc-ticks">
+                {% include 'erp/partials/field.html' with field=form.matter %}
+                {% include 'erp/partials/field.html' with field=form.job_type %}
+            </div>
+        </section>
+    </div>
+
+    <!-- ===== Binding ===== -->
+    <section class="panel jc-block" data-jc-section="binding">
+        <h3 class="jc-title">Binding details</h3>
+        <div class="jc-bind">
+            {% include 'erp/partials/field.html' with field=form.copy_1 %}
+            {% include 'erp/partials/field.html' with field=form.copy_2 %}
+            {% include 'erp/partials/field.html' with field=form.copy_3 %}
+            {% include 'erp/partials/field.html' with field=form.copy_4 %}
+            {% include 'erp/partials/field.html' with field=form.binding_set %}
+            {% include 'erp/partials/field.html' with field=form.numbering %}
+            {% include 'erp/partials/field.html' with field=form.binding_works %}
+            <div class="jc-bnote">{% include 'erp/partials/field.html' with field=form.binding_note %}</div>
+        </div>
+    </section>
+
+    {% if card %}
+    <!-- ===== After printing (edit only) ===== -->
+    <section class="panel jc-block">
+        <h3 class="jc-title">After printing</h3>
+        <div class="jc-head jc-after">
+            {% include 'erp/partials/field.html' with field=form.good_qty %}
+            {% include 'erp/partials/field.html' with field=form.waste_qty %}
+            {% include 'erp/partials/field.html' with field=form.hours %}
+            <div class="calc-preview" id="cardPreview" aria-live="polite">
+                <div><span>Waste %</span><strong data-card="waste">-</strong></div>
+                <div><span>Output / hour</span><strong data-card="rate">-</strong></div>
+                <div><span>Still to make</span><strong data-card="left">-</strong></div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+    {{ phones|json_script:"customerPhones" }}
+    {{ form.section_map|json_script:"jcSections" }}
+
+    <!-- ===== Footer: delivery date, remarks, Submit ===== -->
+    <section class="panel jc-block jc-foot">
+        <div class="jc-due">{% include 'erp/partials/field.html' with field=form.needed_by %}</div>
+        <div class="jc-remark">{% include 'erp/partials/field.html' with field=form.notes %}</div>
+        <div class="jc-buttons">
+            {% if card %}
+            <a href="{% url 'erp:jobcard_print' card.pk %}" class="btn btn-ghost">Print</a>
+            <a href="{% url 'erp:jobcard_delete' card.pk %}" class="btn btn-ghost danger-text">Delete</a>
+            {% endif %}
+            <a href="{% url 'erp:jobcard_list' %}" class="btn btn-ghost">Cancel</a>
+            <button type="submit" class="btn btn-accent jc-submit">Submit</button>
+        </div>
+    </section>
+</form>
+{% endblock %}

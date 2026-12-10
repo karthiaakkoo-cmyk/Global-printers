@@ -1,0 +1,60 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}Users{% endblock %}
+{% block subheading %}{% if target %}Editing {{ target.username }}{% else %}Add a person who can log in to the ERP{% endif %}{% endblock %}
+
+{% block content %}
+<form method="post" class="uf" novalidate>
+    {% csrf_token %}
+
+    <!-- Header: back arrow + title -->
+    <div class="uf-head">
+        <a href="{% url 'erp:user_list' %}" class="uf-back" aria-label="Back to users">&larr;</a>
+        <span class="uf-title">{{ title }}</span>
+    </div>
+
+    {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+
+    <!-- User details card -->
+    <section class="uf-card">
+        <h2 class="uf-section">USER DETAILS</h2>
+        <div class="uf-grid">
+            {% include 'erp/partials/ufield.html' with field=form.full_name %}
+            {% include 'erp/partials/ufield.html' with field=form.emp_no %}
+            {% include 'erp/partials/ufield.html' with field=form.email %}
+            {% include 'erp/partials/ufield.html' with field=form.mobile %}
+
+            {% include 'erp/partials/ufield.html' with field=form.department add_kind='departments' %}
+            {% include 'erp/partials/ufield.html' with field=form.section %}
+            {% include 'erp/partials/ufield.html' with field=form.role %}
+            {% include 'erp/partials/ufield.html' with field=form.permission %}
+
+            {% include 'erp/partials/ufield.html' with field=form.live_track %}
+            {% include 'erp/partials/ufield.html' with field=form.checkin_type %}
+            {% include 'erp/partials/ufield.html' with field=form.username %}
+            {% include 'erp/partials/ufield.html' with field=form.password eye=True %}
+
+            {% include 'erp/partials/ufield.html' with field=form.confirm_password eye=True %}
+            <div class="uf-field uf-check">
+                <label class="uf-label">Mobile numbers</label>
+                <label class="uf-switch">{{ form.see_phones }} <span>{{ form.see_phones.label }}</span></label>
+                <small class="muted">{{ form.see_phones.help_text }}</small>
+            </div>
+            {% if target %}
+                <div class="uf-field uf-check{% if form.is_active.errors %} has-error{% endif %}">
+                    <label class="uf-label">Status</label>
+                    <label class="uf-switch">{{ form.is_active }} <span>{{ form.is_active.label }}</span></label>
+                    {% for e in form.is_active.errors %}<small class="error">{{ e }}</small>{% endfor %}
+                </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <div class="uf-actions">
+        <a href="{% url 'erp:user_list' %}" class="btn btn-ghost">Cancel</a>
+        <button type="submit" class="btn uf-save">Save User</button>
+    </div>
+</form>
+{% include 'erp/partials/quick_add_dialog.html' %}
+{% endblock %}

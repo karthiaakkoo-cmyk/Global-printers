@@ -1,0 +1,29 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}New consuming entry{% endblock %}
+{% block heading %}New consuming entry{% endblock %}
+{% block subheading %}Give a consumable to a job card. The stock goes down and the job card shows it under Materials{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" id="consumeForm" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.card %}</div>
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% include 'erp/partials/field.html' with field=form.place %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.item %}
+                <small class="muted" id="stockLeft" aria-live="polite"></small></div>
+            {% include 'erp/partials/field.html' with field=form.qty %}
+            {% include 'erp/partials/field.html' with field=form.note %}
+        </div>
+        {{ stock_left|json_script:"stockLeftData" }}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save</button>
+            <button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add next item</button>
+            <a href="{% url 'erp:consumption_list' %}" class="btn btn-ghost">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

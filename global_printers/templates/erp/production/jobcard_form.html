@@ -1,0 +1,97 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if card %}{{ card.customer.name }} · {{ card.job }}{% else %}Same boxes as the paper Job Order Form. Good copies, waste and hours when the job is done{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" id="jobCardForm" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="tick-grid order-type">{% include 'erp/partials/field.html' with field=form.order_type %}</div>
+
+        <h3 class="group-title">Job order form</h3>
+        <div class="form-grid">
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% include 'erp/partials/field.html' with field=form.machine %}
+            {% include 'erp/partials/field.html' with field=form.operator %}
+            {% include 'erp/partials/field.html' with field=form.job_order %}
+            {% include 'erp/partials/field.html' with field=form.needed_by %}
+        </div>
+
+        <h3 class="group-title">Customer and job</h3>
+        <div class="form-grid">
+            <div class="field-with-link span-2">
+                {% include 'erp/partials/field.html' with field=form.customer %}
+                <a href="{% url 'erp:customer_create' %}" class="small">+ New customer</a>
+            </div>
+            {% include 'erp/partials/field.html' with field=form.contact_no %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.job %}</div>
+            {% include 'erp/partials/field.html' with field=form.colour %}
+            {% include 'erp/partials/field.html' with field=form.planned_qty %}
+            {% include 'erp/partials/field.html' with field=form.gsm %}
+            {% include 'erp/partials/field.html' with field=form.size %}
+        </div>
+
+        <h3 class="group-title">Paper and plates <small class="muted">(tick what applies)</small></h3>
+        <div class="tick-grid">
+            {% include 'erp/partials/field.html' with field=form.paper_size %}
+            {% include 'erp/partials/field.html' with field=form.sides %}
+            {% include 'erp/partials/field.html' with field=form.matter %}
+            {% include 'erp/partials/field.html' with field=form.job_type %}
+            {% include 'erp/partials/field.html' with field=form.plate_type %}
+        </div>
+        <div class="form-grid">
+            {% include 'erp/partials/field.html' with field=form.plates %}
+            {% include 'erp/partials/field.html' with field=form.sheets %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.paper_details %}</div>
+        </div>
+
+        <h3 class="group-title">Binding details</h3>
+        <div class="form-grid">
+            {% include 'erp/partials/field.html' with field=form.copy_1 %}
+            {% include 'erp/partials/field.html' with field=form.copy_2 %}
+            {% include 'erp/partials/field.html' with field=form.copy_3 %}
+            {% include 'erp/partials/field.html' with field=form.copy_4 %}
+            {% include 'erp/partials/field.html' with field=form.binding_set %}
+            <div class="span-3">{% include 'erp/partials/field.html' with field=form.numbering %}</div>
+        </div>
+
+        <h3 class="group-title">Payment and remarks</h3>
+        <div class="form-grid">
+            {% include 'erp/partials/field.html' with field=form.total_amount %}
+            {% include 'erp/partials/field.html' with field=form.advance %}
+            <div class="field"><label>Balance amount ₹</label><div class="calc-out" id="cardBalance">₹{{ card.balance|default:0|inr:2 }}</div></div>
+            <div class="span-3">{% include 'erp/partials/field.html' with field=form.notes %}</div>
+        </div>
+
+        <h3 class="group-title">After printing <small class="muted">(type when the job is done)</small></h3>
+        <div class="form-grid">
+            {% include 'erp/partials/field.html' with field=form.good_qty %}
+            {% include 'erp/partials/field.html' with field=form.waste_qty %}
+            {% include 'erp/partials/field.html' with field=form.hours %}
+        </div>
+
+        <!-- Live preview of the calculated columns (erp.js) -->
+        <div class="calc-preview" id="cardPreview" aria-live="polite">
+            <div><span>Waste %</span><strong data-card="waste">-</strong></div>
+            <div><span>Output / hour</span><strong data-card="rate">-</strong></div>
+            <div><span>Still to make</span><strong data-card="left">-</strong></div>
+            <div><span>Done</span><strong data-card="done">-</strong></div>
+        </div>
+        {{ phones|json_script:"customerPhones" }}
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save job card</button>
+            <a href="{% url 'erp:jobcard_list' %}" class="btn btn-ghost">Cancel</a>
+            {% if card %}
+            <a href="{% url 'erp:jobcard_print' card.pk %}" class="btn btn-ghost">Print job card</a>
+            <a href="{% url 'erp:jobcard_delete' card.pk %}" class="btn btn-ghost danger-text">Delete</a>
+            {% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

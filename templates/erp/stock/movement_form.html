@@ -1,0 +1,41 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if move %}{{ move.item }}{% else %}One row per movement. Description, unit, rate and value fill themselves from the item list{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <h3 class="group-title">Movement</h3>
+        <div class="form-grid">
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% include 'erp/partials/field.html' with field=form.movement %}
+            <div class="span-2 field-with-link">
+                {% include 'erp/partials/field.html' with field=form.item %}
+                {% if header_rights.m_stock_items != 'none' %}<a href="{% url 'erp:master_create' 'stock-items' %}" class="small">+ New item</a>{% endif %}
+            </div>
+            {% include 'erp/partials/field.html' with field=form.qty %}
+            {% include 'erp/partials/field.html' with field=form.place %}
+        </div>
+
+        <h3 class="group-title">Trace it later</h3>
+        <div class="form-grid">
+            {% include 'erp/partials/field.html' with field=form.party %}
+            {% include 'erp/partials/field.html' with field=form.ref %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        <p class="muted small">Inward = bought from a supplier (adds stock). Issue = given to a machine / job (takes stock out). Return = unused stock back to the store (adds stock).</p>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save</button>
+            {% if not move %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:stock_movement_list' %}" class="btn btn-ghost">Cancel</a>
+            {% if move %}<a href="{% url 'erp:stock_movement_delete' move.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

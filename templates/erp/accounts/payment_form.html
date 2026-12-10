@@ -1,0 +1,28 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}Type every amount received against the job no.{% endblock %}
+
+{% block content %}
+<section class="panel narrow">
+    <form method="post" class="panel-body" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid two">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.job %}</div>
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% include 'erp/partials/field.html' with field=form.amount %}
+            {% include 'erp/partials/field.html' with field=form.mode %}
+            {% include 'erp/partials/field.html' with field=form.reference %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save payment</button>
+            <a href="{% url 'erp:payment_list' %}" class="btn btn-ghost">Cancel</a>
+            {% if payment %}<a href="{% url 'erp:payment_delete' payment.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

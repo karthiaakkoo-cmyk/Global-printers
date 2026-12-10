@@ -1,0 +1,106 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if customer %}{{ customer.code }} · {{ customer.get_customer_type_display }}{% if customer.city %} · {{ customer.city }}{% endif %}{% else %}Someone you print for. Job orders and job cards use this{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" novalidate>
+        {% csrf_token %}
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='info' %}</span>Basic information</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.name %}</div>
+            {% include 'erp/partials/field.html' with field=form.customer_type %}
+            {% include 'erp/partials/select_add.html' with field=form.source kind='lead-sources' %}
+            {% include 'erp/partials/select_add.html' with field=form.business_category kind='business-categories' %}
+            {% include 'erp/partials/select_add.html' with field=form.industry kind='industry-sectors' %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='card' %}</span>Contact details</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.contact_person %}
+            {% include 'erp/partials/field.html' with field=form.phone %}
+            {% include 'erp/partials/field.html' with field=form.alt_phone %}
+            {% include 'erp/partials/field.html' with field=form.email %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='pin' %}</span>Address</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.address %}</div>
+            {% include 'erp/partials/select_add.html' with field=form.city kind='cities' %}
+            {% include 'erp/partials/field.html' with field=form.pincode %}
+            {% include 'erp/partials/select_add.html' with field=form.district kind='districts' %}
+            {% include 'erp/partials/select_add.html' with field=form.state kind='states' %}
+            {% include 'erp/partials/select_add.html' with field=form.country kind='countries' %}
+            {% include 'erp/partials/select_add.html' with field=form.region kind='regions' %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span>Tax and credit</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.gstin %}
+            {% include 'erp/partials/field.html' with field=form.pan %}
+            {% include 'erp/partials/field.html' with field=form.credit_days %}
+            {% include 'erp/partials/field.html' with field=form.credit_limit %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='list' %}</span>Other details</h3>
+        <div class="form-grid four">
+            <div class="span-3">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        </div>
+
+        {% if customer and lead %}<p class="muted small">Came from the lead of {{ lead.date|date:"d-M-Y" }} (<a href="{% url 'erp:lead_edit' lead.pk %}">{{ lead.name }}</a>).</p>{% endif %}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save customer</button>
+            {% if not customer %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:customer_list' %}" class="btn btn-ghost">Cancel</a>
+            {% if customer %}
+                <a href="{% url 'erp:job_create' %}?customer={{ customer.pk }}" class="btn btn-primary">+ New job for this customer</a>
+                <a href="{% url 'erp:customer_delete' customer.pk %}" class="btn btn-ghost danger-text">Delete</a>
+            {% endif %}
+        </div>
+    </form>
+</section>
+{% include 'erp/partials/quick_add_dialog.html' %}
+
+{% if customer %}
+<section class="panel">
+    <h2 class="panel-title">Jobs for {{ customer.name }}</h2>
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead><tr><th>Job no.</th><th>Date</th><th>Job</th><th class="num">Qty</th><th class="num">Total ₹</th><th>Status</th><th class="num">Received ₹</th><th class="num">Balance ₹</th></tr></thead>
+            <tbody>
+            {% for j in jobs %}
+                <tr>
+                    <td><a href="{% url 'erp:job_detail' j.pk %}">{{ j.job_no }}</a></td>
+                    <td class="nowrap">{{ j.date|date:"d-M-Y" }}</td>
+                    <td>{{ j.job }}</td>
+                    <td class="num">{{ j.quantity|inr }}</td>
+                    <td class="num">₹{{ j.total|inr }}</td>
+                    <td><span class="badge st-{{ j.status }}">{{ j.get_status_display }}</span></td>
+                    <td class="num">₹{{ j.received|inr }}</td>
+                    <td class="num"><strong>₹{{ j.balance|inr }}</strong></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8" class="empty">No jobs yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

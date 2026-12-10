@@ -1,0 +1,68 @@
+"""Purchase & Supplier Ledger Kit samples."""
+from datetime import date
+
+# name, city, phone, credit days
+SUPPLIERS = [
+    ('Paper Mart', 'Indore', '98260 20301', 30),
+    ('Malwa Paper Traders', 'Indore', '98261 20302', 21),
+    ('Ink and Chemical House', 'Indore', '98262 20303', 30),
+    ('Plate Makers (CTP)', 'Indore', '98263 20304', 7),
+    ('Lamination Film Store', 'Indore', '98264 20305', 15),
+    ('Binding Works', 'Indore', '98265 20306', 7),
+    ('Board and Duplex Depot', 'Bhopal', '98266 20307', 30),
+]
+PURCHASE_ITEMS = ['Art paper', 'Art card', 'Maplitho paper', 'Duplex board', 'Offset ink', 'Offset plates',
+                  'Lamination film', 'Carbonless paper', 'Binding job work', 'Fountain solution and wash']
+PURCHASE_AS_ON = date(2026, 12, 2)  # the kit PDF's as-on date; bill dates are "days before" it
+
+# days before 2-Dec-2026, bill no., supplier, item, qty, unit, rate ₹, paid so far ₹ (GST 18% on all)
+PURCHASES = [
+    (148, 'B-8149', 'Paper Mart', 'Art paper', 889, 'kg', 96, '100705.92'),
+    (146, 'B-7054', 'Binding Works', 'Art paper', 869, 'kg', 94, '96389.48'),
+    (143, 'B-9856', 'Board and Duplex Depot', 'Carbonless paper', 30, 'ream', 618, '21877.20'),
+    (142, 'B-6667', 'Malwa Paper Traders', 'Duplex board', 1390, 'kg', 56, '91851.20'),
+    (138, 'B-4656', 'Lamination Film Store', 'Art paper', 484, 'kg', 89, '50829.68'),
+    (137, 'B-6843', 'Paper Mart', 'Fountain solution and wash', 14, 'litre', 400, '6608'),
+    (136, 'B-6572', 'Lamination Film Store', 'Duplex board', 1228, 'kg', 54, '78248.16'),
+    (134, 'B-1786', 'Paper Mart', 'Duplex board', 521, 'kg', 58, '35657.24'),
+    (132, 'B-3939', 'Binding Works', 'Fountain solution and wash', 20, 'litre', 374, '8826.40'),
+    (126, 'B-2033', 'Binding Works', 'Art paper', 834, 'kg', 93, '91523.16'),
+    (125, 'B-3922', 'Ink and Chemical House', 'Art card', 153, 'kg', 97, '17512.38'),
+    (121, 'B-1995', 'Binding Works', 'Binding job work', 1483, 'pcs', 9, '15749.46'),
+    (119, 'B-2062', 'Ink and Chemical House', 'Carbonless paper', 40, 'ream', 639, '30160.80'),
+    (117, 'B-8989', 'Lamination Film Store', 'Fountain solution and wash', 15, 'litre', 386, '6832.20'),
+    (116, 'B-7604', 'Paper Mart', 'Offset ink', 20, 'kg', 456, '10761.60'),
+    (113, 'B-5131', 'Ink and Chemical House', 'Binding job work', 1121, 'pcs', 5, '6613.90'),
+    (110, 'B-8235', 'Malwa Paper Traders', 'Maplitho paper', 973, 'kg', 76, '87258.64'),
+    (106, 'B-3187', 'Plate Makers (CTP)', 'Offset plates', 38, 'pcs', 342, '15335.28'),
+    (105, 'B-4983', 'Ink and Chemical House', 'Binding job work', 1230, 'pcs', 11, '15965.40'),
+    (101, 'B-5451', 'Paper Mart', 'Duplex board', 1398, 'kg', 54, '89080.56'),
+    (93, 'B-8415', 'Board and Duplex Depot', 'Lamination film', 32, 'kg', 311, '11743.36'),
+    (90, 'B-6992', 'Ink and Chemical House', 'Maplitho paper', 537, 'kg', 80, '50692.80'),
+    (89, 'B-9135', 'Lamination Film Store', 'Art card', 313, 'kg', 100, '36934'),
+    (85, 'B-7647', 'Malwa Paper Traders', 'Art paper', 280, 'kg', 95, '31388'),
+    (78, 'B-9316', 'Binding Works', 'Lamination film', 22, 'kg', 328, '8514.88'),
+    (76, 'B-3418', 'Plate Makers (CTP)', 'Duplex board', 851, 'kg', 55, '55229.90'),
+    (75, 'B-9776', 'Binding Works', 'Art paper', 541, 'kg', 90, '57454.20'),
+    (73, 'B-9906', 'Binding Works', 'Duplex board', 664, 'kg', 55, '43093.60'),
+    (70, 'B-9741', 'Paper Mart', 'Art card', 211, 'kg', 95, '23653.10'),
+    (67, 'B-7599', 'Lamination Film Store', 'Art paper', 853, 'kg', 95, '95621.30'),
+    (64, 'B-2090', 'Malwa Paper Traders', 'Offset ink', 10, 'kg', 501, '5911.80'),
+    (59, 'B-5730', 'Ink and Chemical House', 'Binding job work', 1415, 'pcs', 11, '18366.70'),
+    (55, 'B-1263', 'Paper Mart', 'Art paper', 410, 'kg', 89, '43058.20'),
+    (54, 'B-3583', 'Malwa Paper Traders', 'Art card', 238, 'kg', 97, '27241.48'),
+    (53, 'B-5067', 'Plate Makers (CTP)', 'Offset ink', 17, 'kg', 519, '10411.14'),
+    (51, 'B-7628', 'Lamination Film Store', 'Offset ink', 9, 'kg', 456, '4842.72'),
+    (47, 'B-8867', 'Board and Duplex Depot', 'Maplitho paper', 975, 'kg', 80, '92040'),
+    (46, 'B-8988', 'Malwa Paper Traders', 'Offset ink', 19, 'kg', 530, '11882.60'),
+    (45, 'B-8290', 'Plate Makers (CTP)', 'Offset ink', 14, 'kg', 503, '8309.56'),
+    (41, 'B-5564', 'Plate Makers (CTP)', 'Lamination film', 25, 'kg', 323, '9528.50'),
+    (28, 'B-8869', 'Lamination Film Store', 'Duplex board', 915, 'kg', 57, '61542.90'),
+    (23, 'B-4686', 'Binding Works', 'Maplitho paper', 653, 'kg', 75, '57790.50'),
+    (19, 'B-9829', 'Plate Makers (CTP)', 'Lamination film', 19, 'kg', 306, '0'),
+    (17, 'B-1318', 'Binding Works', 'Lamination film', 13, 'kg', 305, '0'),
+    (13, 'B-6565', 'Malwa Paper Traders', 'Duplex board', 1064, 'kg', 57, '35782'),
+    (12, 'B-5789', 'Plate Makers (CTP)', 'Carbonless paper', 40, 'ream', 600, '28320'),
+    (6, 'B-6699', 'Malwa Paper Traders', 'Duplex board', 1097, 'kg', 57, '0'),
+    (3, 'B-2196', 'Malwa Paper Traders', 'Art paper', 886, 'kg', 92, '48092'),
+]

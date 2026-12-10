@@ -1,0 +1,90 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ m.title }}{% endblock %}
+{% block heading %}{{ m.title }}{% endblock %}
+{% block subheading %}{{ m.hint }}{% endblock %}
+
+{% block content %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">{{ m.title }} <small>({{ page.paginator.count }})</small></h2>
+        <a href="{% url 'erp:master_create' m.slug %}" class="btn btn-accent btn-sm">+ New {{ m.one }}</a>
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search..." aria-label="Search">
+        {% if has_active %}
+        <select name="show" aria-label="Active or inactive">
+            <option value="">Active and inactive</option>
+            <option value="active" {% if show == 'active' %}selected{% endif %}>Active only</option>
+            <option value="hidden" {% if show == 'hidden' %}selected{% endif %}>Inactive only</option>
+        </select>
+        {% endif %}
+        <button type="submit" class="btn btn-primary btn-sm">Search</button>
+        <a href="{% url 'erp:master_list' m.slug %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    {% for c in m.columns %}<th{% if c.kind == 'num' or c.kind == 'money' %} class="num"{% endif %}>{% if c.name == 'is_active' %}Active{% else %}{{ c.label }}{% endif %}</th>{% endfor %}
+                    {% if m.used_by %}<th class="num">Used on</th>{% endif %}
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in rows %}
+                <tr class="clickable" data-href="{% url 'erp:master_edit' m.slug r.obj.pk %}">
+                    <td class="muted">{{ page.start_index|add:forloop.counter0|stringformat:"02d" }}</td>
+                    {% for c, value in r.cells %}
+                        {% if forloop.first %}
+                        <td><a href="{% url 'erp:master_edit' m.slug r.obj.pk %}"><strong>{{ value }}</strong></a></td>
+                        {% elif c.name == 'is_active' %}
+                        <td>
+                            <form method="post" action="{% url 'erp:master_active' m.slug r.obj.pk %}" class="status-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <select name="status" class="status-select st-{% if r.obj.is_active %}active{% else %}inactive{% endif %}" aria-label="Active or inactive" data-current="{% if r.obj.is_active %}active{% else %}inactive{% endif %}">
+                                    <option value="active" {% if r.obj.is_active %}selected{% endif %}>Active</option>
+                                    <option value="inactive" {% if not r.obj.is_active %}selected{% endif %}>Inactive</option>
+                                </select>
+                                <noscript><button type="submit" class="btn btn-ghost btn-sm">Save</button></noscript>
+                            </form>
+                        </td>
+                        {% elif c.kind == 'yesno' %}
+                        <td><span class="badge {% if value == 'Yes' %}st-clear{% else %}st-none{% endif %}">{{ value }}</span></td>
+                        {% elif c.kind == 'status' %}
+                        <td>
+                            <form method="post" action="{% url 'erp:master_status' m.slug r.obj.pk %}" class="status-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <select name="status" class="status-select st-{{ value }}" aria-label="Status of {{ r.obj }}" data-current="{{ value }}">
+                                    {% for code, label in statuses %}<option value="{{ code }}" {% if code == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                </select>
+                                <noscript><button type="submit" class="btn btn-ghost btn-sm">Save</button></noscript>
+                            </form>
+                        </td>
+                        {% elif c.kind == 'num' or c.kind == 'money' %}
+                        <td class="num">{{ value }}</td>
+                        {% else %}
+                        <td>{{ value }}</td>
+                        {% endif %}
+                    {% endfor %}
+                    {% if m.used_by %}
+                    <td class="num nowrap">{% if r.used_link %}<a href="{{ r.used_link }}">{{ r.used }} {{ m.used_label }}</a>{% else %}{{ r.used }}{% endif %}</td>
+                    {% endif %}
+                    <td class="nowrap"><a href="{% url 'erp:master_edit' m.slug r.obj.pk %}">Edit</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="{{ m.columns|length|add:3 }}" class="empty">No {{ m.title|lower }}{% if querystring %} for this search{% endif %}. <a href="{% url 'erp:master_create' m.slug %}">Add the first one</a>.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% if has_active %}<p class="muted small">A row used on other records cannot be deleted. Set it to Inactive here to hide it from new entries.</p>{% endif %}
+{% endblock %}

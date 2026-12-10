@@ -1,0 +1,13 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}Not allowed{% endblock %}
+{% block heading %}Not allowed{% endblock %}
+
+{% block content %}
+<div class="panel compact">
+    <div class="panel-body">
+        <p><strong>{{ reason }}</strong></p>
+        <a href="{% url 'erp:dashboard' %}" class="btn btn-primary">Go to Dashboard</a>
+    </div>
+</div>
+{% endblock %}

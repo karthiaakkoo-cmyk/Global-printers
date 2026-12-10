@@ -1,0 +1,66 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Material issue{% endblock %}
+{% block heading %}Material issue{% endblock %}
+{% block subheading %}With material jobs waiting for paper / plate / ink. When everything is issued the card goes to the Designer{% endblock %}
+
+{% block content %}
+{% include 'erp/partials/summary_cards.html' with cards=summary %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Waiting for issue</h2>
+        {% if can_edit %}<a href="{% url 'erp:material_issue_create' %}{% if waiting %}?cards={% for c in waiting %}{{ c.pk }}{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}" class="btn btn-accent btn-sm">+ New issue{% if waiting %} (all){% endif %}</a>{% endif %}
+    </div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Card no.</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>Needed by</th><th>Materials</th><th class="num">Balance to issue</th><th></th></tr></thead>
+            <tbody>
+            {% for c in waiting %}
+                <tr>
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td>{{ c.customer.name }}</td>
+                    <td>{{ c.job }}</td>
+                    <td class="num">{{ c.planned_qty|inr }}</td>
+                    <td class="nowrap">{{ c.needed_by|date:"d-M-Y"|default:"-" }}</td>
+                    <td>{% for m in c.rows %}<span class="mi-chip{% if m.balance == 0 %} is-done{% endif %}">{{ m.item.description }}</span>{% endfor %}{% if c.short %} <span class="badge st-repair">Short in stock</span>{% endif %}</td>
+                    <td class="num">{{ c.to_issue|floatformat:"-2" }}</td>
+                    <td class="nowrap">
+                        <a href="{% url 'erp:requirement_entry' c.pk %}" class="btn btn-ghost btn-sm">Requirement</a>
+                        {% if can_edit %}<a href="{% url 'erp:material_issue_create' %}?cards={{ c.pk }}" class="btn btn-accent btn-sm">Issue</a>{% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8" class="empty">No job is waiting for material.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-head"><h2 class="panel-title">Issues made</h2></div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Issue no.</th><th>Date &amp; time</th><th>Issued by</th><th>Job cards</th><th>Materials</th><th class="num">Qty</th><th></th></tr></thead>
+            <tbody>
+            {% for i in issues %}
+                <tr>
+                    <td><strong>{{ i.issue_no }}</strong>{% if i.note %}<div class="muted small keep">{{ i.note }}</div>{% endif %}</td>
+                    <td class="nowrap">{{ i.issued_at|date:"d-m-Y H:i" }}</td>
+                    <td>{{ i.issued_by.get_full_name|default:i.issued_by.username|default:"-" }}</td>
+                    <td>{% regroup i.lines.all by material.card as by_card %}{% for g in by_card %}<a href="{% url 'erp:jobcard_detail' g.grouper.pk %}">{{ g.grouper.card_no }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+                    <td>{% for l in i.lines.all %}<div class="small keep">{{ l.material.item.description }}{% if l.material.particulars %} · {{ l.material.particulars }}{% endif %}: <b>{{ l.qty|floatformat:"-2" }}</b> {{ l.material.item.unit }}</div>{% endfor %}</td>
+                    <td class="num">{{ i.lines.all|length }} row{{ i.lines.all|length|pluralize }}</td>
+                    <td class="nowrap">{% if can_edit %}<form method="post" action="{% url 'erp:material_issue_delete' i.pk %}" class="inline-form" data-confirm="Undo {{ i.issue_no }}? The stock comes back.">{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm danger-text">Undo</button></form>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7" class="empty">No issues yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' with page=issues %}
+</section>
+{% endblock %}

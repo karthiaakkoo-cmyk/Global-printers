@@ -1,0 +1,102 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Binding{% endblock %}
+{% block heading %}Binding{% endblock %}
+{% block subheading %}Each work has its own status and timer: set Running when you start, On hold when you stop for the day, Done when it is finished. When every work is Done the job goes to Packing{% endblock %}
+
+{% block content %}
+<div class="kpis">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Waiting for binding</span><span class="kpi-value">{{ waiting|length }}</span><span class="kpi-note"><a href="?show=waiting">cut, ready to bind</a></span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='box' %}</span><span class="kpi-label">In binding</span><span class="kpi-value">{{ running|length }}</span><span class="kpi-note"><a href="?show=binding">work going on</a></span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Finished today</span><span class="kpi-value">{{ done|length }}</span><span class="kpi-note"><a href="?show=finished">sent to packing</a></span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='list' %}</span><span class="kpi-label">In cutting</span><span class="kpi-value">{{ cutting }}</span><span class="kpi-note">coming next</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head"><h2 class="panel-title">Binding</h2></div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search card no., job, customer..." aria-label="Search">
+        <select name="show" aria-label="Show">
+            <option value="">All</option>
+            <option value="binding" {% if show == 'binding' %}selected{% endif %}>In binding</option>
+            <option value="waiting" {% if show == 'waiting' %}selected{% endif %}>Waiting for binding</option>
+            <option value="finished" {% if show == 'finished' %}selected{% endif %}>Finished</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:binding_desk' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet dk-table">
+            <thead>
+                <tr>
+                    <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th><th class="num">Good copies</th>
+                    <th>Binding work</th><th>Notes</th><th class="num">Finished qty</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for c in page %}
+                <tr class="clickable{% if c.late and c.stage == 'cut' or c.late and c.stage == 'binding' %} row-late{% endif %}{% if c.stage != 'cut' and c.stage != 'binding' %} dk-row-done{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    {% if c.stage == 'cut' %}
+                    <td><span class="dk-stage dk-s-cut">Waiting</span>
+                        <small class="dk-sub">{% if c.cut_at %}{% if c.no_cutting %}no cutting{% else %}cut{% endif %} {{ c.cut_at|date:"d-m h:i A" }}{% else %}printed {{ c.printed_at|date:"d-m h:i A" }}{% endif %}</small></td>
+                    {% elif c.stage == 'binding' %}
+                    <td>{% with running=c.works_running %}<span class="dk-stage {% if running %}dk-s-binding{% else %}dk-s-hold{% endif %}">{% if running %}Running{% else %}On hold{% endif %} · {{ c.works_done_count }}/{{ c.binding_works|length }} done</span>
+                        <small class="dk-sub">{% if running %}now: {{ running|join:", " }}{% else %}no work running{% endif %}</small>
+                        <small class="dk-sub">since {{ c.bind_started_at|date:"d-m h:i A" }} · {{ c.binding_secs|duration_hm }} so far</small>{% endwith %}</td>
+                    {% else %}
+                    <td><span class="dk-stage dk-s-finished">Finished</span>
+                        <small class="dk-sub">{{ c.bind_by|who }} · {{ c.bound_at|date:"d-m h:i A" }}{% if c.binding_secs %} · {{ c.binding_secs|duration_hm }}{% endif %}</small></td>
+                    {% endif %}
+                    <td>{% if c.needed_by %}{% if c.stage == 'cut' or c.stage == 'binding' %}<span class="dk-due{% if c.late %} is-late{% elif c.due_today %} is-today{% endif %}">{% if c.late %}Late · {% elif c.due_today %}Today · {% endif %}{{ c.needed_by|date:"d-m-Y" }}</span>{% else %}{{ c.needed_by|date:"d-m-Y" }}{% endif %}{% else %}—{% endif %}</td>
+                    <td>{{ c.job }}{% if c.binding_set or c.numbering %}<small class="dk-sub">{{ c.binding_set }}{% if c.numbering %}{% if c.binding_set %} · {% endif %}{{ c.get_numbering_display }}{% endif %}</small>{% endif %}</td>
+                    <td>{{ c.customer.name }}</td>
+                    <td class="num">{{ c.good_qty|inr:0 }}</td>
+
+                    {% if c.stage == 'cut' and can_edit or c.stage == 'binding' and can_edit %}
+                    <td>{% if c.binding_works %}
+                        <div class="dk-ticks">
+                        {% for w in c.works_progress %}
+                            <div class="dk-work is-{{ w.status }}">
+                                <span class="dk-work-name">{{ w.label }}</span>
+                                <select name="st_{{ w.code }}" form="bw-{{ c.pk }}" class="dk-work-st" data-autosubmit aria-label="{{ w.label }} status for {{ c.card_no }}">
+                                    {% for code, label in work_statuses %}<option value="{{ code }}" {% if code == w.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                </select>
+                                <small class="dk-work-time"{% if w.running %} data-timer="{{ w.secs }}" data-running{% endif %}>{% if w.running %}⏱ {{ w.secs|duration_hm }}{% elif w.status == 'on_hold' %}⏸ {{ w.secs|duration_hm }}{% elif w.done %}✓ {{ w.secs|duration_hm }}{% if w.by %} · {{ w.by }}{% endif %}{% if w.at %} · {{ w.at|date:"d-m h:i A" }}{% endif %}{% elif w.secs %}{{ w.secs|duration_hm }}{% endif %}</small>
+                            </div>
+                        {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="dk-sub">No work given on the job card</span>
+                        <a href="{% url 'erp:jobcard_edit' c.pk %}" class="dk-sub">Add it on the job card →</a>
+                        {% endif %}</td>
+                    <td>{{ c.binding_note|default:"—" }}</td>
+                    <td class="num"><input type="number" name="bound_qty" form="bw-{{ c.pk }}" class="dk-in dk-num" min="0" value="{% if c.bound_qty %}{{ c.bound_qty }}{% endif %}" placeholder="Qty" aria-label="Finished qty of {{ c.card_no }}"></td>
+                    <td class="dk-btns">
+                        <form method="post" action="{% url 'erp:binding_action' c.pk %}" id="bw-{{ c.pk }}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="save">
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            {% if c.stage == 'cut' and not c.works_done_count %}<button type="submit" name="action" value="skip" class="btn btn-ghost btn-sm" title="This job needs no binding: mark it finished">No binding</button>{% endif %}
+                            <button type="submit" name="action" value="save" class="btn btn-accent btn-sm">Save ✓</button>
+                        </form>
+                    </td>
+                    {% else %}
+                    <td>{{ c.works_display|default:"—" }}</td>
+                    <td>{{ c.binding_note|default:"—" }}</td>
+                    <td class="num">{% if c.bound_qty %}{{ c.bound_qty|inr:0 }}{% else %}—{% endif %}</td>
+                    <td class="dk-btns"><span class="dk-sub">Now: {{ c.get_stage_display }}</span></td>
+                    {% endif %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="10" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to bind. Jobs come here when cutting is Done.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

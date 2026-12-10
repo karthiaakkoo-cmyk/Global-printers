@@ -1,0 +1,307 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ c.name }}{% endblock %}
+{% block heading %}Customer profile{% endblock %}
+{% block subheading %}{{ c.code }} · {{ c.name }}{% endblock %}
+
+{% block content %}
+<div class="cp">
+
+    {# ---------- Cover ---------- #}
+    <section class="cp-cover">
+        <div class="cp-cover-art" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="cp-cover-row">
+            <span class="cp-avatar" aria-hidden="true">{{ initials }}</span>
+            <div class="cp-who">
+                <h2>{{ c.name }}</h2>
+                <p>
+                    <span class="cp-chip">{{ c.code }}</span>
+                    <span class="cp-chip">{{ c.get_customer_type_display }}</span>
+                    <span class="cp-chip {% if c.is_active %}cp-on{% else %}cp-off{% endif %}"><b></b>{{ c.is_active|yesno:"Active,Inactive" }}</span>
+                    {% if c.city %}<span class="cp-chip">{% include 'erp/partials/icon.html' with name='pin' %}{{ c.city }}</span>{% endif %}
+                </p>
+            </div>
+            <div class="cp-actions">
+                <a href="{% url 'erp:job_create' %}?customer={{ c.pk }}" class="btn btn-accent btn-sm">+ Quotation</a>
+                <a href="{% url 'erp:lead_create' %}?customer={{ c.pk }}" class="btn btn-ghost btn-sm">+ Enquiry</a>
+                {% if can_edit %}<a href="{% url 'erp:customer_edit' c.pk %}" class="btn btn-ghost btn-sm">Edit</a>{% endif %}
+            </div>
+        </div>
+    </section>
+
+    <div class="cp-body">
+
+        {# ---------- About (left) ---------- #}
+        <aside class="cp-side">
+            <section class="cp-card cp-ring-card">
+                <h3>Payment health</h3>
+                <div class="cp-ring">
+                    <svg viewBox="0 0 120 120" role="img" aria-label="{{ kpi.paid_pct|floatformat:0 }}% of the business is received">
+                        <circle cx="60" cy="60" r="48" class="cp-ring-bg"/>
+                        {% if kpi.total %}<circle cx="60" cy="60" r="48" class="cp-ring-fill" style="stroke-dasharray: {{ ring.dash }} {{ ring.gap }}"/>{% endif %}
+                    </svg>
+                    <div class="cp-ring-text"><strong data-countup>{{ kpi.paid_pct|floatformat:0 }}%</strong><span>received</span></div>
+                </div>
+                <div class="cp-ring-legend">
+                    <div><i class="dot-paid"></i><span>Received</span><strong>₹{{ kpi.received|inr }}</strong></div>
+                    <div><i class="dot-due"></i><span>Balance</span><strong{% if kpi.balance > 0 %} class="late-text"{% endif %}>₹{{ kpi.balance|inr }}</strong></div>
+                </div>
+                {% if c.credit_limit %}
+                <div class="cp-limit">
+                    <div><span>Credit used</span><strong{% if over_limit %} class="late-text"{% endif %}>{{ credit_pct|floatformat:0 }}% of ₹{{ c.credit_limit|inr }}</strong></div>
+                    <div class="cp-limit-track"><i class="{% if over_limit %}over{% endif %}" style="width: {{ credit_pct|floatformat:2 }}%"></i></div>
+                </div>
+                {% endif %}
+            </section>
+
+            <section class="cp-card">
+                <h3>About</h3>
+                <ul class="cp-about">
+                    {% if c.contact_person %}<li>{% include 'erp/partials/icon.html' with name='user' %}<div><span>Contact person</span>{{ c.contact_person }}</div></li>{% endif %}
+                    {% if c.phone %}<li>{% include 'erp/partials/icon.html' with name='phone' %}<div><span>Phone</span>{% include 'erp/partials/phone.html' with n=c.phone %}{% if c.alt_phone %} · {% include 'erp/partials/phone.html' with n=c.alt_phone %}{% endif %}</div></li>{% endif %}
+                    {% if c.email %}<li>{% include 'erp/partials/icon.html' with name='mail' %}<div><span>Email</span><a href="mailto:{{ c.email }}">{{ c.email }}</a></div></li>{% endif %}
+                    {% if c.address or c.city %}<li>{% include 'erp/partials/icon.html' with name='pin' %}<div><span>Address</span>{% if c.address %}{{ c.address|linebreaksbr }}<br>{% endif %}{{ c.city|default:"" }}{% if c.district %}, {{ c.district }}{% endif %}{% if c.state %}, {{ c.state }}{% endif %}{% if c.pincode %} - {{ c.pincode }}{% endif %}</div></li>{% endif %}
+                    {% if c.gstin or c.pan %}<li>{% include 'erp/partials/icon.html' with name='file' %}<div><span>Tax</span>{% if c.gstin %}GSTIN {{ c.gstin }}{% endif %}{% if c.gstin and c.pan %}<br>{% endif %}{% if c.pan %}PAN {{ c.pan }}{% endif %}</div></li>{% endif %}
+                    <li>{% include 'erp/partials/icon.html' with name='wallet' %}<div><span>Credit terms</span>{% if c.credit_days %}{{ c.credit_days }} days{% else %}Cash{% endif %} · {% if c.credit_limit %}limit ₹{{ c.credit_limit|inr }}{% else %}no limit{% endif %}</div></li>
+                    {% if c.business_category or c.industry %}<li>{% include 'erp/partials/icon.html' with name='list' %}<div><span>Business</span>{{ c.business_category|default:"" }}{% if c.business_category and c.industry %} · {% endif %}{{ c.industry|default:"" }}</div></li>{% endif %}
+                    {% if c.source %}<li>{% include 'erp/partials/icon.html' with name='trend' %}<div><span>Came from</span>{{ c.source }}</div></li>{% endif %}
+                    <li>{% include 'erp/partials/icon.html' with name='clock' %}<div><span>Customer since</span>{{ first_job|date:"d M Y"|default:"No jobs yet" }}{% if last_job %} · last order {{ last_job|date:"d M Y" }}{% endif %}</div></li>
+                </ul>
+                {% if c.note %}<p class="cp-note">{{ c.note }}</p>{% endif %}
+            </section>
+        </aside>
+
+        {# ---------- Tabs (right) ---------- #}
+        <div class="cp-main">
+            <nav class="cp-tabs" role="tablist" data-tabs>
+                <button type="button" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+                <button type="button" role="tab" data-tab="details" aria-selected="false">Customer details</button>
+                <button type="button" role="tab" data-tab="jobs" aria-selected="false">Quotations <em>{{ counts.jobs }}</em></button>
+                <button type="button" role="tab" data-tab="payments" aria-selected="false">Payments <em>{{ counts.payments }}</em></button>
+                <button type="button" role="tab" data-tab="cards" aria-selected="false">Job cards <em>{{ counts.cards }}</em></button>
+                <button type="button" role="tab" data-tab="leads" aria-selected="false">Enquiries <em>{{ counts.leads }}</em></button>
+                <span class="cp-tab-ink" aria-hidden="true"></span>
+            </nav>
+
+            {# Overview #}
+            <section class="cp-panel" data-tab-panel="overview">
+                <div class="cp-strip">
+                    <div><span>Total business</span><strong data-countup>₹{{ kpi.total|inr }}</strong><small>{{ kpi.jobs }} billed job{{ kpi.jobs|pluralize }}</small></div>
+                    <div><span>Received</span><strong data-countup>₹{{ kpi.received|inr }}</strong><small>{{ counts.payments }} payment{{ counts.payments|pluralize }}</small></div>
+                    <div><span>Balance</span><strong data-countup{% if kpi.balance > 0 %} class="late-text"{% endif %}>₹{{ kpi.balance|inr }}</strong><small>{% if over_limit %}over the limit{% elif kpi.balance > 0 %}to collect{% else %}all clear{% endif %}</small></div>
+                    <div><span>Average job</span><strong data-countup>₹{{ kpi.avg|inr }}</strong><small>{{ kpi.open }} open now</small></div>
+                </div>
+
+                <div class="cp-card cp-trend">
+                    <div class="cp-card-head"><h3>Business, last 12 months</h3><span>₹{{ chart.total|inr }} with GST</span></div>
+                    <div class="cp-chart">
+                        <div class="cp-chart-y"><span>₹{{ chart.peak|inr }}</span><span>₹0</span></div>
+                        <svg viewBox="0 0 {{ chart.w }} {{ chart.h }}" preserveAspectRatio="none" role="img"
+                             aria-label="Orders from {{ c.name }} each month for the last 12 months. The same jobs are in the Quotations tab.">
+                            <defs>
+                                <linearGradient id="cpFill" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#5b8cff" stop-opacity=".35"/>
+                                    <stop offset="100%" stop-color="#5b8cff" stop-opacity="0"/>
+                                </linearGradient>
+                            </defs>
+                            <line x1="0" x2="{{ chart.w }}" y1="{{ chart.base }}" y2="{{ chart.base }}" class="cp-base"/>
+                            <path d="{{ chart.area }}" class="cp-area" fill="url(#cpFill)"/>
+                            <path d="{{ chart.line }}" class="cp-line" vector-effect="non-scaling-stroke"/>
+                        </svg>
+                        <div class="cp-dots">
+                            {% for m in chart.months %}
+                            <span class="cp-dot{% if m.value %} has{% endif %}" style="left: {{ m.left }}%; top: {{ m.top }}%; --i: {{ forloop.counter0 }}"
+                                  tabindex="0" data-tip="{{ m.month|date:'M Y' }} · ₹{{ m.value|inr }} · {{ m.jobs }} job{{ m.jobs|pluralize }}"></span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="cp-chart-x">{% for m in chart.months %}<span>{{ m.month|date:"M" }}</span>{% endfor %}</div>
+                </div>
+
+                <div class="cp-card">
+                    <div class="cp-card-head"><h3>Activity</h3><span>jobs, payments and job cards</span></div>
+                    <ol class="cp-timeline">
+                        {% for e in events %}
+                        <li class="cp-ev cp-ev-{{ e.kind }}" style="--i: {{ forloop.counter0 }}">
+                            <i class="cp-ev-dot">{% if e.kind == 'pay' %}{% include 'erp/partials/icon.html' with name='rupee' %}{% elif e.kind == 'card' %}{% include 'erp/partials/icon.html' with name='printer' %}{% else %}{% include 'erp/partials/icon.html' with name='orders' %}{% endif %}</i>
+                            <div class="cp-ev-body">
+                                <a href="{{ e.url }}"><strong>{{ e.title }}</strong></a>
+                                <span>{{ e.text }}</span>
+                            </div>
+                            <div class="cp-ev-side">
+                                {% if e.amount %}<strong{% if e.kind == 'pay' %} class="cp-plus"{% endif %}>{% if e.kind == 'pay' %}+{% endif %}₹{{ e.amount|inr }}</strong>{% endif %}
+                                {% if e.badge %}<span class="badge st-{{ e.code }}">{{ e.badge }}</span>{% endif %}
+                                <time>{{ e.date|date:"d M Y" }}</time>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="cp-empty">Nothing yet. <a href="{% url 'erp:job_create' %}?customer={{ c.pk }}">Add the first quotation</a>.</li>
+                        {% endfor %}
+                    </ol>
+                </div>
+            </section>
+
+            {# Customer details: everything from the form #}
+            <section class="cp-panel" data-tab-panel="details" hidden>
+                <div class="cpx-top">
+                    {# digital visiting card #}
+                    <div class="cpx-vcard" data-tilt>
+                        <div class="cpx-vcard-brand">
+                            <span class="cpx-vcard-avatar">{{ initials }}</span>
+                            <strong>{{ c.name }}</strong>
+                            <span>{{ c.get_customer_type_display }}</span>
+                            <em>{{ c.code }}</em>
+                        </div>
+                        <ul class="cpx-vcard-info">
+                            <li>{% include 'erp/partials/icon.html' with name='user' %}{% if c.contact_person %}<span>{{ c.contact_person }}</span>{% else %}<span class="cpx-muted">No contact person</span>{% endif %}</li>
+                            <li>{% include 'erp/partials/icon.html' with name='phone' %}{% if c.phone %}{% include 'erp/partials/phone.html' with n=c.phone %}{% if c.alt_phone %}<span class="cpx-muted"> · {{ c.alt_phone|phone }}</span>{% endif %}{% else %}<span class="cpx-muted">No phone</span>{% endif %}</li>
+                            <li>{% include 'erp/partials/icon.html' with name='mail' %}{% if c.email %}<a href="mailto:{{ c.email }}">{{ c.email }}</a>{% else %}<span class="cpx-muted">No email</span>{% endif %}</li>
+                            <li>{% include 'erp/partials/icon.html' with name='pin' %}<span>{% if c.address %}{{ c.address }}, {% endif %}{{ c.city|default:"" }}{% if c.state %}, {{ c.state }}{% endif %}{% if c.pincode %} - {{ c.pincode }}{% endif %}{% if not c.address and not c.city %}<span class="cpx-muted">No address</span>{% endif %}</span></li>
+                            <li>{% include 'erp/partials/icon.html' with name='file' %}{% if c.gstin %}<span>GSTIN {{ c.gstin }}</span>{% else %}<span class="cpx-muted">No GSTIN</span>{% endif %}</li>
+                        </ul>
+                        <i class="cpx-shine" aria-hidden="true"></i>
+                    </div>
+
+                    {# how complete the profile is #}
+                    <div class="cpx-complete">
+                        <div class="cpx-complete-ring">
+                            <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" class="bg"/><circle cx="22" cy="22" r="18" class="fg" style="stroke-dasharray: {{ complete_dash }} 113.1"/></svg>
+                            <strong>{{ filled_pct }}%</strong>
+                        </div>
+                        <h4>Profile complete</h4>
+                        <p>{{ filled }} of {{ fields }} details added</p>
+                        {% if can_edit %}<a href="{% url 'erp:customer_edit' c.pk %}" class="btn btn-primary btn-sm">{% if filled < fields %}Complete profile{% else %}Edit details{% endif %}</a>{% endif %}
+                    </div>
+                </div>
+
+                {# key facts #}
+                <div class="cpx-facts">
+                    <div class="cpx-fact f1">{% include 'erp/partials/icon.html' with name='clock' %}<span>Credit days</span><strong>{% if c.credit_days %}{{ c.credit_days }} days{% else %}Cash{% endif %}</strong></div>
+                    <div class="cpx-fact f2">{% include 'erp/partials/icon.html' with name='wallet' %}<span>Credit limit</span><strong>{% if c.credit_limit %}₹{{ c.credit_limit|inr }}{% else %}No limit{% endif %}</strong></div>
+                    <div class="cpx-fact f3">{% include 'erp/partials/icon.html' with name='trend' %}<span>Customer since</span><strong>{{ first_job|date:"M Y"|default:"New" }}</strong></div>
+                    <div class="cpx-fact f4">{% include 'erp/partials/icon.html' with name='pin' %}<span>Region</span><strong>{{ c.region|default:"Not set" }}</strong></div>
+                </div>
+
+                {# every detail #}
+                <div class="cp-card cpx-all">
+                    <div class="cp-card-head"><h3>All details</h3>{% if can_edit %}<a href="{% url 'erp:customer_edit' c.pk %}">Edit</a>{% endif %}</div>
+                    {% for title, icon, rows in details %}
+                    <h4 class="cpx-group"><span>{{ title }}</span></h4>
+                    <div class="cpx-grid">
+                        {% for label, value, ico in rows %}
+                        <div class="cpx-item{% if not value %} empty{% endif %}{% if label == 'Address' or label == 'Notes' %} wide{% endif %}" style="--i: {{ forloop.counter0 }}">
+                            <span class="cpx-ico">{% include 'erp/partials/icon.html' with name=ico %}</span>
+                            <div>
+                                <small>{{ label }}</small>
+                                {% if value %}<b>{% if label == 'Phone' or label == 'Other phone' %}{% include 'erp/partials/phone.html' with n=value %}{% elif label == 'Email' %}<a href="mailto:{{ value }}">{{ value }}</a>{% elif label == 'Status' %}<span class="badge {% if value == 'Active' %}st-active{% else %}st-inactive{% endif %}">{{ value }}</span>{% else %}{{ value|linebreaksbr }}{% endif %}</b>
+                                {% elif can_edit %}<a class="cpx-add" href="{% url 'erp:customer_edit' c.pk %}">+ Add</a>{% else %}<b class="cpx-muted">—</b>{% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            {# Job orders #}
+            <section class="cp-panel cp-card" data-tab-panel="jobs" hidden>
+                <div class="cp-card-head"><h3>Quotations</h3><a href="{% url 'erp:job_list' %}?customer={{ c.pk }}">Open in Quotations</a></div>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th>Job no.</th><th>Date</th><th>Job</th><th class="num">Qty</th><th class="num">Total ₹</th><th class="num">Received ₹</th><th class="num">Balance ₹</th><th>Status</th></tr></thead>
+                        <tbody>
+                        {% for j in jobs %}
+                            <tr>
+                                <td><a href="{% url 'erp:job_detail' j.pk %}"><strong>{{ j.job_no }}</strong></a></td>
+                                <td class="nowrap">{{ j.date|date:"d-M-Y" }}</td>
+                                <td>{{ j.job }}</td>
+                                <td class="num">{{ j.quantity|inr }}</td>
+                                <td class="num">₹{{ j.total|inr }}</td>
+                                <td class="num">₹{{ j.received|inr }}</td>
+                                <td class="num">{% if j.balance > 0 %}<strong class="late-text">₹{{ j.balance|inr }}</strong>{% else %}₹0{% endif %}</td>
+                                <td><span class="badge st-{{ j.status }}">{{ j.get_status_display }}</span></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="8" class="empty">No quotations yet.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            {# Payments #}
+            <section class="cp-panel cp-card" data-tab-panel="payments" hidden>
+                <div class="cp-card-head"><h3>Payments received</h3><a href="{% url 'erp:payment_list' %}">Open in Accounts</a></div>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th>Date</th><th>Job no.</th><th class="num">Amount ₹</th><th>Mode</th><th>Ref</th><th>Note</th></tr></thead>
+                        <tbody>
+                        {% for p in payments %}
+                            <tr>
+                                <td class="nowrap">{{ p.date|date:"d-M-Y" }}</td>
+                                <td><a href="{% url 'erp:job_detail' p.job_id %}">{{ p.job.job_no }}</a></td>
+                                <td class="num"><strong>₹{{ p.amount|inr }}</strong></td>
+                                <td>{{ p.mode }}</td>
+                                <td>{{ p.reference|default:"-" }}</td>
+                                <td>{{ p.note|default:"-" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6" class="empty">No payments yet.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            {# Job cards #}
+            <section class="cp-panel cp-card" data-tab-panel="cards" hidden>
+                <div class="cp-card-head"><h3>Job cards</h3><a href="{% url 'erp:jobcard_list' %}">Open in Production</a></div>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th>Card no.</th><th>Date</th><th>Job</th><th>Machine</th><th>Operator</th><th class="num">Copies</th><th>Status</th></tr></thead>
+                        <tbody>
+                        {% for k in cards %}
+                            <tr>
+                                <td><a href="{% url 'erp:jobcard_detail' k.pk %}"><strong>{{ k.card_no }}</strong></a></td>
+                                <td class="nowrap">{{ k.date|date:"d-M-Y" }}</td>
+                                <td>{{ k.job }}</td>
+                                <td>{{ k.machine|default_if_none:"-" }}</td>
+                                <td>{{ k.operator|default_if_none:"-" }}</td>
+                                <td class="num">{{ k.planned_qty|inr }}</td>
+                                <td><span class="badge st-{{ k.status }}">{{ k.get_status_display }}</span></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="7" class="empty">No job cards yet.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            {# Enquiries #}
+            <section class="cp-panel cp-card" data-tab-panel="leads" hidden>
+                <div class="cp-card-head"><h3>Enquiries</h3><a href="{% url 'erp:lead_create' %}?customer={{ c.pk }}">+ New enquiry</a></div>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th>Date</th><th>Wants</th><th>Came from</th><th class="num">Expected ₹</th><th>Stage</th></tr></thead>
+                        <tbody>
+                        {% for x in leads %}
+                            <tr>
+                                <td class="nowrap"><a href="{% url 'erp:lead_detail' x.pk %}">{{ x.date|date:"d-M-Y" }}</a></td>
+                                <td>{{ x.wants|default:"-" }}</td>
+                                <td>{{ x.source }}</td>
+                                <td class="num">₹{{ x.expected_value|inr }}</td>
+                                <td><span class="badge st-{{ x.stage }}">{{ x.get_stage_display }}</span></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="5" class="empty">No enquiries linked to this customer.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}

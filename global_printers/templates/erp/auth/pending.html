@@ -1,0 +1,14 @@
+{% extends 'erp/auth_base.html' %}
+
+{% block title %}Waiting for access{% endblock %}
+
+{% block content %}
+<h1>Waiting for access</h1>
+<p>Hi <strong>{{ user.username }}</strong>, your account is created but it does not have ERP access yet.</p>
+<p class="muted">Ask the owner to open <strong>/admin/ &rarr; Users &rarr; {{ user.username }}</strong>,
+   tick <strong>Staff status</strong> and save. Then refresh this page.</p>
+<form action="{% url 'logout' %}" method="post">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-ghost btn-block">Logout</button>
+</form>
+{% endblock %}

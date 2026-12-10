@@ -1,0 +1,61 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Stock &amp; Reorder{% endblock %}
+{% block heading %}Stock &amp; Reorder{% endblock %}
+{% block subheading %}Stock of every item now and what to buy. Issued by month on the right · as on {{ s.today|date:"d-M-Y" }}{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-4">
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Stock value now</span><span class="kpi-value">₹{{ s.stock_value|inr }}</span><span class="kpi-note">at your list rates</span></div>
+    <a href="?show=reorder" class="kpi kpi-orange"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">To reorder</span><span class="kpi-value">{{ s.to_reorder }}</span><span class="kpi-note">items at or below the level</span></a>
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='box' %}</span><span class="kpi-label">Items</span><span class="kpi-value">{{ s.board.totals.items }}</span><span class="kpi-note">in the item list</span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Used this month</span><span class="kpi-value">₹{{ s.used_this_month|inr }}</span><span class="kpi-note">{{ s.today|date:"F Y" }}</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Stock and reorder <small>(issued by month on the right: darker = more used)</small></h2>
+        <div class="toolbar-inline">
+            {% if show == 'reorder' %}<a href="{% url 'erp:stock_reorder' %}" class="btn btn-ghost btn-sm">Show all items</a>
+            {% else %}<a href="?show=reorder" class="btn btn-ghost btn-sm">Only items to reorder</a>{% endif %}
+            <a href="{% url 'erp:stock_movement_list' %}" class="link-more">Inward &amp; Issue {% include 'erp/partials/icon.html' with name='arrow' %}</a>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="table sheet dues">
+            <thead>
+                <tr>
+                    <th>Code</th><th>Description</th><th>Unit</th><th class="num">Total</th><th class="num">Balance</th><th class="num">Issued</th>
+                    <th class="num">Returned</th><th class="num">Stock now</th><th class="num">Stock value ₹</th>
+                    {% for m in b.months %}<th class="num">{{ m|date:"M y" }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in b.rows %}
+                <tr class="{% if r.needs_reorder %}row-reorder{% endif %}">
+                    <td><a href="{% url 'erp:stock_movement_list' %}?item={{ r.item.pk }}"><strong>{{ r.item.code }}</strong></a></td>
+                    <td>{{ r.item.description }}{% if not r.item.is_active %} <span class="muted small">(not in use)</span>{% endif %}</td>
+                    <td>{{ r.item.unit }}</td>
+                    <td class="num">{{ r.opening|qty }}</td>
+                    <td class="num">{{ r.inward|qty }}</td>
+                    <td class="num">{{ r.issued|qty }}</td>
+                    <td class="num">{{ r.returned|qty }}</td>
+                    <td class="num"><strong>{{ r.stock_now|qty }}</strong></td>
+                    <td class="num">{{ r.value|inr }}</td>
+                    {% for value, heat in r.heat %}
+                        <td class="num heat heat-warm" style="--heat: {{ heat|floatformat:3 }}" title="{{ r.item.code }}: {{ value|qty }} {{ r.item.unit }} issued">{% if value %}{{ value|qty }}{% else %}<span class="muted">0</span>{% endif %}</td>
+                    {% endfor %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="15" class="empty">{% if show == 'reorder' %}Nothing to reorder. Every item is above its reorder level.{% else %}No items yet. Add them in <a href="{% url 'erp:master_create' 'stock-items' %}">Master Data → Items</a>.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr><td colspan="8">TOTAL STOCK VALUE</td><td class="num">{{ s.stock_value|inr }}</td><td colspan="6"></td></tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+<p class="muted small">Stock now = opening + inward − issued + returned. Rows in colour are at or below their reorder level. Value = stock now × your list rate.</p>
+{% endblock %}

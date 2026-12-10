@@ -1,0 +1,99 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Delivery{% endblock %}
+{% block heading %}Delivery{% endblock %}
+{% block subheading %}Packed jobs waiting to go to the customer. Deliver gives a D/C number you can print{% endblock %}
+
+{% block content %}
+<div class="kpis">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='box' %}</span><span class="kpi-label">To deliver</span><span class="kpi-value">{{ waiting|length }}</span><span class="kpi-note"><a href="?show=pending">packed, ready to go</a></span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">Late</span><span class="kpi-value">{{ late }}</span><span class="kpi-note">past the needed-by date</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='arrow' %}</span><span class="kpi-label">Delivered today</span><span class="kpi-value">{{ done_count }}</span><span class="kpi-note"><a href="?show=delivered">D/C given</a></span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">In packing</span><span class="kpi-value">{{ coming }}</span><span class="kpi-note">coming next</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head"><h2 class="panel-title">Delivery</h2></div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search card no., job, customer..." aria-label="Search">
+        <select name="show" aria-label="Show">
+            <option value="">To deliver + delivered</option>
+            <option value="pending" {% if show == 'pending' %}selected{% endif %}>To deliver only</option>
+            <option value="delivered" {% if show == 'delivered' %}selected{% endif %}>Delivered only</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:delivery_desk' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet dk-table">
+            <thead>
+                <tr>
+                    <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th>
+                    <th class="num">Qty</th><th>Sent by</th><th>Received by</th><th>Notes</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for c in page %}
+                {% if c.stage == 'packed' %}
+                <tr class="clickable{% if c.late %} row-late{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td><span class="dk-stage dk-s-packed">To deliver</span></td>
+                    <td>{% if c.needed_by %}<span class="dk-due{% if c.late %} is-late{% elif c.due_today %} is-today{% endif %}">{% if c.late %}Late · {% elif c.due_today %}Today · {% endif %}{{ c.needed_by|date:"d-m-Y" }}</span>{% else %}—{% endif %}</td>
+                    <td>{{ c.job }}{% if c.packed_at %}<small class="dk-sub">{% if c.no_packing %}no packing{% else %}packed{% if c.packets %} · {{ c.packets }} box/bundle{{ c.packets|pluralize:"s" }}{% endif %}{% endif %} · {{ c.packed_at|date:"d-m h:i A" }}</small>{% endif %}</td>
+                    <td>{{ c.customer.name }}{% if c.job_order %}<small class="dk-sub"><a href="{% url 'erp:job_detail' c.job_order_id %}">{{ c.job_order.job_no }}</a></small>{% endif %}</td>
+                    {% if can_edit %}
+                    <td class="num"><input type="number" name="delivered_qty" form="dl-{{ c.pk }}" class="dk-in dk-num" min="1" required value="{{ c.qty_guess }}" aria-label="Delivered qty of {{ c.card_no }}"></td>
+                    <td>
+                        <select name="delivery_mode" form="dl-{{ c.pk }}" class="dk-in dk-short" aria-label="Sent by for {{ c.card_no }}" data-no-search>
+                            {% for code, label in modes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td><input type="text" name="received_by" form="dl-{{ c.pk }}" class="dk-in dk-short" maxlength="80" placeholder="Name" aria-label="Received by for {{ c.card_no }}"></td>
+                    <td><input type="text" name="delivery_note" form="dl-{{ c.pk }}" class="dk-in dk-short" maxlength="200" placeholder="LR no., packets ..." aria-label="Delivery notes for {{ c.card_no }}"></td>
+                    <td class="dk-btns">
+                        <form method="post" action="{% url 'erp:delivery_action' c.pk %}" id="dl-{{ c.pk }}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <input type="hidden" name="action" value="deliver">
+                            <button type="submit" class="btn btn-ghost btn-sm">Deliver</button>
+                            <button type="submit" name="print" value="1" class="btn btn-accent btn-sm">Deliver + D/C</button>
+                        </form>
+                    </td>
+                    {% else %}
+                    <td class="num">{{ c.qty_guess|inr:0 }}</td><td>—</td><td>—</td><td>—</td><td></td>
+                    {% endif %}
+                </tr>
+                {% else %}
+                <tr class="clickable dk-row-done" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td><span class="dk-stage dk-s-delivered">Delivered</span>
+                        <small class="dk-sub"><a href="{% url 'erp:delivery_challan' c.pk %}" target="_blank" rel="noopener">{{ c.dc_no }}</a> · {{ c.delivered_at|date:"d-m h:i A" }}</small></td>
+                    <td>{{ c.needed_by|date:"d-m-Y"|default:"—" }}</td>
+                    <td>{{ c.job }}</td>
+                    <td>{{ c.customer.name }}{% if c.job_order %}<small class="dk-sub"><a href="{% url 'erp:job_detail' c.job_order_id %}">{{ c.job_order.job_no }}</a></small>{% endif %}</td>
+                    <td class="num">{{ c.delivered_qty|inr:0 }}</td>
+                    <td>{{ c.get_delivery_mode_display|default:"—" }}</td>
+                    <td>{{ c.received_by|default:"—" }}</td>
+                    <td>{{ c.delivery_note|default:"—" }}<small class="dk-sub">by {{ c.delivered_by|who }}</small></td>
+                    <td class="dk-btns">
+                        <form method="post" action="{% url 'erp:delivery_action' c.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <a href="{% url 'erp:delivery_challan' c.pk %}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Print D/C</a>
+                            {% if can_edit %}<button type="submit" name="action" value="undo" class="btn btn-ghost btn-sm" title="Delivered by mistake: move it back">Undo</button>{% endif %}
+                        </form>
+                    </td>
+                </tr>
+                {% endif %}
+            {% empty %}
+                <tr><td colspan="10" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to deliver. Jobs come here when packing is Done.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

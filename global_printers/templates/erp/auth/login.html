@@ -1,0 +1,20 @@
+{% extends 'erp/auth_base.html' %}
+
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<h1>Login</h1>
+<p class="muted">Costing, job orders, payments, dues and billing in one place.</p>
+
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}
+        {% include 'erp/partials/field.html' %}
+    {% endfor %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="btn btn-primary btn-block">Login</button>
+</form>
+
+<p class="auth-switch">New staff member? <a href="{% url 'register' %}">Create an account</a></p>
+{% endblock %}

@@ -1,0 +1,20 @@
+{# A field on the Create User page. Pass eye=True for a password field with a show/hide button, add_kind='<list slug>' for a "+" add button. #}
+<div class="uf-field{% if field.errors %} has-error{% endif %}">
+    <label class="uf-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req">*</span>{% endif %}</label>
+    {% if eye %}
+        <div class="uf-password">
+            {{ field }}
+            <button type="button" class="uf-eye" data-toggle-password="{{ field.id_for_label }}" aria-label="Show password" title="Show password">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9.2 1.5 12c1.2 2.8 5 7 10.5 7s9.3-4.2 10.5-7C21.3 9.2 17.5 5 12 5zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+            </button>
+        </div>
+    {% elif add_kind and can_add %}
+        <div class="select-add-row">
+            {{ field }}
+            <button type="button" class="btn-plus" data-quick-add="{% url 'erp:master_quick_add' add_kind %}" data-target="{{ field.id_for_label }}" data-label="{{ field.label }}" title="Add a new {{ field.label|lower }}" aria-label="Add a new {{ field.label|lower }}">{% include 'erp/partials/icon.html' with name='plus' %}</button>
+        </div>
+    {% else %}
+        {{ field }}
+    {% endif %}
+    {% for error in field.errors %}<small class="error">{{ error }}</small>{% endfor %}
+</div>

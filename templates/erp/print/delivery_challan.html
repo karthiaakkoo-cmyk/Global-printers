@@ -1,0 +1,107 @@
+{% load static erp_tags %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delivery Challan {{ card.dc_no }} | {{ biz.business_name }}</title>
+    <link rel="icon" type="image/png" href="{% static 'assets/images/logo.png' %}">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/print.css' %}">
+    <style>
+        :root { --dc: #2f4f8f; --dc-tint: #e6ecf7; }
+        @page { size: A4; margin: 0; }
+        .print-toolbar { max-width: 210mm; }
+        .sheet.dc { width: 210mm; min-height: 148mm; padding: 10mm; font-size: 13px; }
+        .dc-frame { border: 2px solid var(--dc); border-radius: 8px; }
+        .dc-head { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 12px 16px; border-bottom: 2px solid var(--dc); }
+        .dc-head h1 { margin: 0; display: flex; align-items: center; gap: 10px; font-family: 'Roboto', sans-serif;
+            font-size: 28px; color: var(--dc); }
+        .dc-head h1 img { width: 44px; height: 44px; object-fit: contain; }
+        .dc-head p { margin: 3px 0 0; color: #444; }
+        .dc-title { align-self: center; text-align: right; }
+        .dc-title b { display: inline-block; background: var(--dc); color: #fff; padding: 5px 14px; border-radius: 4px; letter-spacing: .5px; }
+        .dc-title p { margin: 6px 0 0; }
+        .dc-parties { display: grid; grid-template-columns: 1.4fr 1fr; border-bottom: 2px solid var(--dc); }
+        .dc-parties > div { padding: 10px 16px; }
+        .dc-parties > div + div { border-left: 2px solid var(--dc); }
+        .dc-parties small { display: block; color: var(--dc); font-weight: 700; text-transform: uppercase; font-size: 11px; margin-bottom: 4px; }
+        .dc-parties .name { font-size: 16px; font-weight: 700; }
+        .dc-parties p { margin: 2px 0; }
+        .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+        .kv span { color: #555; }
+        table.items { width: 100%; border-collapse: collapse; }
+        table.items th { background: var(--dc-tint); color: var(--dc); text-align: left; padding: 8px 10px; border-bottom: 1.5px solid var(--dc); }
+        table.items td { padding: 10px; border-bottom: 1px solid #ccc; vertical-align: top; }
+        table.items .num { text-align: right; }
+        table.items td small { display: block; color: #555; margin-top: 2px; }
+        .dc-note { padding: 8px 16px; min-height: 30px; border-bottom: 1px solid #ccc; }
+        .dc-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; padding: 40px 16px 14px; }
+        .dc-sign div { border-top: 1.5px solid #333; padding-top: 4px; text-align: center; color: #333; }
+        .dc-foot { text-align: center; color: #666; font-size: 11px; padding: 0 0 8px; }
+    </style>
+</head>
+<body>
+<div class="print-toolbar">
+    <a href="{% url 'erp:delivery_desk' %}">&larr; Back to Delivery</a>
+    <span><a href="{% url 'erp:jobcard_detail' card.pk %}">{{ card.card_no }}</a></span>
+    <button type="button" onclick="window.print()">&#128424; Print / Save as PDF</button>
+</div>
+
+<main class="sheet dc">
+<div class="dc-frame">
+    <header class="dc-head">
+        <div>
+            <h1><img src="{{ biz.logo_url }}" alt="" width="44" height="44">{{ biz.business_name }}</h1>
+            <p>{{ biz.address }}{% if biz.phone %} · Ph {{ biz.phone }}{% endif %}</p>
+            {% if biz.gstin %}<p>GSTIN: <strong>{{ biz.gstin }}</strong></p>{% endif %}
+        </div>
+        <div class="dc-title">
+            <b>DELIVERY CHALLAN</b>
+            <p>D/C No. <strong>{{ card.dc_no }}</strong></p>
+            <p>Date: <strong>{{ card.delivered_at|default:card.updated_at|date:"d/m/Y" }}</strong></p>
+        </div>
+    </header>
+
+    <div class="dc-parties">
+        <div>
+            <small>Delivered to</small>
+            <p class="name">{{ card.customer.name }}</p>
+            {% if card.customer.contact_person %}<p>{{ card.customer.contact_person }}</p>{% endif %}
+            {% if card.customer.address %}<p>{{ card.customer.address|linebreaksbr }}</p>{% endif %}
+            {% if card.customer.city or card.customer.pincode %}<p>{{ card.customer.city|default:"" }}{% if card.customer.pincode %} - {{ card.customer.pincode }}{% endif %}</p>{% endif %}
+            {% if card.customer.phone %}<p>Ph: {{ card.customer.phone|phone }}</p>{% endif %}
+            {% if card.customer.gstin %}<p>GSTIN: {{ card.customer.gstin }}</p>{% endif %}
+        </div>
+        <div class="kv">
+            <span>Job card</span><strong>{{ card.card_no }}</strong>
+            {% if card.job_order %}<span>Quotation</span><strong>{{ card.job_order.job_no }}</strong>{% endif %}
+            <span>Sent by</span><strong>{{ card.get_delivery_mode_display|default:"-" }}</strong>
+            {% if card.packets %}<span>Boxes / bundles</span><strong>{{ card.packets }}</strong>{% endif %}
+            <span>Received by</span><strong>{{ card.received_by|default:"" }}</strong>
+        </div>
+    </div>
+
+    <table class="items">
+        <thead><tr><th style="width:40px">S.no</th><th>Description</th><th class="num" style="width:130px">Quantity</th></tr></thead>
+        <tbody>
+            <tr>
+                <td>1</td>
+                <td><strong>{{ card.job }}</strong>
+                    <small>{% if card.size %}Size: {{ card.size }} · {% endif %}{% if card.colour %}Colour: {{ card.colour }} · {% endif %}{% if card.works_display and card.binding_work != 'none' %}{{ card.works_display }}{% endif %}{% if card.binding_note %} · {{ card.binding_note }}{% endif %}</small></td>
+                <td class="num"><strong>{{ card.delivered_qty|inr:0 }}</strong></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="dc-note">{% if card.delivery_note %}<strong>Notes:</strong> {{ card.delivery_note }}{% else %}&nbsp;{% endif %}</div>
+
+    <div class="dc-sign">
+        <div>Receiver's signature &amp; seal</div>
+        <div>For {{ biz.business_name }}</div>
+    </div>
+    <p class="dc-foot">Goods sent for delivery only. Not a tax invoice.</p>
+</div>
+</main>
+</body>
+</html>

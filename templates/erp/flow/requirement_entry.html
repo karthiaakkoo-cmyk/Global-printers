@@ -1,0 +1,80 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Requirement · {{ card.card_no }}{% endblock %}
+{% block heading %}Material requirement entry{% endblock %}
+{% block subheading %}{{ card.card_no }} · {{ card.customer.name }} · {{ card.job }}{% endblock %}
+
+{% block content %}
+<form method="post" class="mr-sheet" id="reqForm" novalidate>
+    {% csrf_token %}
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<div class="msg msg-error">{{ formset.non_form_errors }}</div>{% endif %}
+    {% for f in formset.forms %}{% if f.non_field_errors %}<div class="msg msg-error">Row {{ forloop.counter }}: {{ f.non_field_errors|join:" " }}</div>{% endif %}{% endfor %}
+    {% if formset.total_error_count %}<div class="msg msg-error">Please check the boxes marked in red.</div>{% endif %}
+
+    <section class="panel mr-head">
+        <div class="mr-top">
+            <label class="mr-pick"><span>Job card no. <span class="req">*</span></span>
+                <select data-go-card aria-label="Job card">
+                    {% for c in cards_open %}<option value="{% url 'erp:requirement_entry' c.pk %}" {% if c.pk == card.pk %}selected{% endif %}>{{ c.card_no }} · {{ c.customer.name }} · {{ c.job }}</option>{% endfor %}
+                    {% if card not in cards_open %}<option value="" selected>{{ card.card_no }}</option>{% endif %}
+                </select>
+            </label>
+            <div class="mr-ro"><span>Created by</span><b>{{ request.user.get_full_name|default:request.user.username }}</b></div>
+            <div class="mr-ro"><span>Card date</span><b>{{ card.date|date:"d-m-Y" }}</b></div>
+            <div class="mr-status">Stage <span class="badge {% if card.stage == 'issue' %}st-repair{% else %}st-active{% endif %}">{{ card.get_stage_display }}</span></div>
+        </div>
+        <div class="mr-info">
+            <div><span>Customer name</span><b>{{ card.customer.name }}</b></div>
+            <div><span>Quotation</span><b>{% if card.job_order %}{{ card.job_order.job_no }}{% else %}-{% endif %}</b></div>
+            <div><span>Job type</span><b>{{ card.job_kind|default:"-" }}</b></div>
+            <div><span>Product type</span><b>{{ card.product_type|default:"-" }}</b></div>
+            <div><span>Processing type</span><b>{{ card.get_processing_type_display }}</b></div>
+            <div><span>Job name</span><b>{{ card.job }}</b></div>
+            <div><span>Size</span><b>{{ card.size|default:"-" }}</b></div>
+            <div><span>No. of copies</span><b>{{ card.planned_qty|inr }}</b></div>
+            <div class="mr-wide"><span>Paper details</span><b>{{ card.paper_details|default:"-" }}</b></div>
+        </div>
+    </section>
+
+    <section class="panel mr-body">
+        <div class="table-wrap">
+        <table class="table mr-table" id="reqTable">
+            <thead><tr><th class="jc-sno">S.No</th><th>Particulars</th><th class="mr-mat">Material <span class="req">*</span></th><th class="num">Copies</th><th class="num">Ups / sheet</th><th class="num">Wastage %</th><th class="num">Total req</th><th class="num">Issued</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+            {% for f in formset.forms %}
+                {% include 'erp/flow/_req_row.html' with f=f n=forloop.counter %}
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        <template id="reqRowTpl">{% include 'erp/flow/_req_row.html' with f=formset.empty_form n='__n__' %}</template>
+        <div class="mr-foot">
+            {% if can_edit %}<button type="button" class="btn btn-ghost btn-sm" data-add-req>+ Add row</button>{% endif %}
+            <div class="mr-total">TOTAL REQ <b>{{ total|floatformat:"-2" }}</b></div>
+        </div>
+    </section>
+
+    <div class="mr-bottom">
+        <section class="panel mr-sum">
+            <h3 class="jc-title">Requirement summary</h3>
+            <table class="table">
+                <thead><tr><th>Material</th><th class="num">Requirement</th></tr></thead>
+                <tbody>
+                {% for name, unit, qty in summary %}<tr><td>{{ name }}</td><td class="num">{{ qty|floatformat:"-2" }} {{ unit }}</td></tr>
+                {% empty %}<tr><td colspan="2" class="empty">Nothing entered yet.</td></tr>{% endfor %}
+                </tbody>
+                {% if summary %}<tfoot><tr><th>Total</th><th class="num">{{ total|floatformat:"-2" }}</th></tr></tfoot>{% endif %}
+            </table>
+        </section>
+        {% if can_edit %}
+        <div class="mr-actions">
+            <a href="{% url 'erp:requirement_list' %}" class="btn btn-ghost">Back to list</a>
+            <button type="submit" class="btn btn-primary">Save entry</button>
+            <button type="submit" name="go" value="issue" class="btn btn-accent">Save and issue</button>
+        </div>
+        {% endif %}
+    </div>
+</form>
+{% endblock %}

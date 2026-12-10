@@ -1,0 +1,45 @@
+{% comment %}Footer under every list (put it right after the table's <div class="table-wrap">). Needs `page` from
+views/common.py _page: rows shown, View N rows, page numbers, Columns (show / hide, remembered per list)
+and Export (Excel / PDF-print of all rows that match the filters). Columns and Export are in erp.js.{% endcomment %}
+<div class="list-foot" data-list-foot>
+    <div class="lf-left">
+        <span class="lf-count">{% if page.paginator.count %}Showing <strong>{{ page.start_index }}–{{ page.end_index }}</strong> of <strong>{{ page.paginator.count }}</strong>{% else %}No rows{% endif %}</span>
+        <form method="get" class="lf-view">
+            {% for key, value in page.filter_fields %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+            <label>View
+                <select name="per_page" data-per-page aria-label="Rows per page">
+                    {% for n in page.page_sizes %}<option value="{{ n }}" {% if page.per_page == n|stringformat:'s' %}selected{% endif %}>{{ n }}</option>{% endfor %}
+                    <option value="all" {% if page.per_page == 'all' %}selected{% endif %}>All</option>
+                </select>
+            rows</label>
+            <noscript><button type="submit" class="btn btn-ghost btn-sm">Go</button></noscript>
+        </form>
+    </div>
+
+    {% if page.has_other_pages %}
+    <nav class="lf-pages" aria-label="Pages">
+        {% if page.has_previous %}<a href="?{% if page.base_qs %}{{ page.base_qs }}&amp;{% endif %}page={{ page.previous_page_number }}" aria-label="Previous page">&lsaquo;</a>{% else %}<span class="off">&lsaquo;</span>{% endif %}
+        {% for n in page.links %}
+            {% if n == page.number %}<span class="on" aria-current="page">{{ n }}</span>
+            {% elif n == page.paginator.ELLIPSIS %}<span class="gap">…</span>
+            {% else %}<a href="?{% if page.base_qs %}{{ page.base_qs }}&amp;{% endif %}page={{ n }}">{{ n }}</a>{% endif %}
+        {% endfor %}
+        {% if page.has_next %}<a href="?{% if page.base_qs %}{{ page.base_qs }}&amp;{% endif %}page={{ page.next_page_number }}" aria-label="Next page">&rsaquo;</a>{% else %}<span class="off">&rsaquo;</span>{% endif %}
+    </nav>
+    {% endif %}
+
+    <div class="lf-tools" data-list-tools hidden>
+        <div class="lf-menu">
+            <button type="button" class="btn btn-ghost btn-sm" data-pop-btn aria-expanded="false">{% include 'erp/partials/icon.html' with name='list' %} Columns</button>
+            <div class="lf-pop" data-cols-pop hidden></div>
+        </div>
+        <div class="lf-menu">
+            <button type="button" class="btn btn-primary btn-sm" data-pop-btn aria-expanded="false">{% include 'erp/partials/icon.html' with name='file' %} Export</button>
+            <div class="lf-pop" hidden>
+                <button type="button" data-export="csv">Excel (.csv)</button>
+                <button type="button" data-export="print">PDF / Print</button>
+                <small class="muted">All {{ page.paginator.count }} rows of this search, shown columns only</small>
+            </div>
+        </div>
+    </div>
+</div>

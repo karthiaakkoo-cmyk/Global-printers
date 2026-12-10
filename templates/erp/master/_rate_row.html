@@ -1,0 +1,11 @@
+{# One Rate master row (customer form). Used for saved rows, the blank row and the <template> the + button copies. #}
+<tr class="rate-row{% if f.errors %} has-error{% endif %}">
+    <td class="jc-sno" data-sno>{{ forloop.counter|default:"" }}</td>
+    <td class="jc-wide">{% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}{{ f.product_type }}{% for e in f.product_type.errors %}<small class="error">{{ e }}</small>{% endfor %}{% for e in f.non_field_errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+    <td>{{ f.rate }}{% for e in f.rate.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+    <td class="rm-act">
+        <span class="rm-del-box" hidden>{{ f.DELETE }}</span>
+        <button type="button" class="rm-icon rm-add" data-rate-add title="Add a row" aria-label="Add a row">{% include 'erp/partials/icon.html' with name='plus' %}</button>
+        <button type="button" class="rm-icon rm-del" data-rate-del title="Remove this row" aria-label="Remove this row">{% include 'erp/partials/icon.html' with name='trash' %}</button>
+    </td>
+</tr>

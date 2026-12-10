@@ -1,0 +1,28 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{{ m.title }} · {{ m.hint }}{% endblock %}
+
+{% block content %}
+
+<section class="panel narrow">
+    <form method="post" class="panel-body" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid two">
+            {% for field in form %}
+                {% include 'erp/partials/field.html' %}
+            {% endfor %}
+        </div>
+        {% if obj and used %}<p class="muted small">Used on {{ used }} {{ m.used_label }}.</p>{% endif %}
+        {% if obj and m.slug == 'departments' %}<p><a href="{% url 'erp:rights' %}?department={{ obj.pk }}" class="btn btn-ghost btn-sm">{% include 'erp/partials/icon.html' with name='list' %} Set rights for {{ obj.name }}</a></p>{% endif %}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save {{ m.one }}</button>
+            {% if not obj %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:master_list' m.slug %}" class="btn btn-ghost">Cancel</a>
+            {% if obj %}<a href="{% url 'erp:master_delete' m.slug obj.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

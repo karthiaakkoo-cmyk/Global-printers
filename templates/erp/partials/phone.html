@@ -1,0 +1,2 @@
+{% load erp_tags %}{% comment %}A phone number: a call link for users who may see numbers, else 98••• ••403 (erp/phones.py).
+Usage: include 'erp/partials/phone.html' with n=customer.phone{% endcomment %}{% if show_phones %}<a href="tel:{{ n|cut:' ' }}">{{ n }}</a>{% else %}<span class="phone-hidden" title="Hidden. Ask the owner for “See full mobile numbers” in Department rights.">{{ n|phone }}</span>{% endif %}

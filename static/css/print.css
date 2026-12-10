@@ -1,0 +1,110 @@
+/* ==========================================================================
+   Print documents (Quotation, Tax Invoice, Delivery Challan, Job Card) - A4
+   ========================================================================== */
+:root {
+    --primary: #0b3d91;
+    --accent: #f26a1b;
+    --ink: #1f2937;
+    --muted: #64748b;
+    --line: #d6deeb;
+    --tint: #eef2f9;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: 'Roboto', sans-serif;
+    font-size: 13px;
+    color: var(--ink);
+    background: #e5e9f0;
+}
+
+/* Screen toolbar */
+.print-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 210mm;
+    margin: 16px auto 0;
+    padding: 0 4px;
+}
+.print-toolbar a { color: var(--primary); text-decoration: none; margin-right: 12px; }
+.print-toolbar a.active { font-weight: 700; text-decoration: underline; }
+.print-toolbar button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+    padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer;
+}
+
+/* A4 sheet */
+.sheet {
+    width: 210mm;
+    max-width: 100%;
+    min-height: 297mm;
+    margin: 12px auto 24px;
+    padding: 14mm 14mm 12mm;
+    background: #fff;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
+}
+
+.doc-head { background: var(--primary); color: #fff; text-align: center; padding: 12px 10px 10px; }
+.doc-head h1 { margin: 0; font-size: 24px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.doc-logo { width: 40px; height: 40px; border-radius: 50%; background: #fff; padding: 2px; object-fit: contain; }
+.doc-head p { margin: 4px 0 0; font-size: 12px; opacity: 0.9; }
+
+.doc-title {
+    margin: 0 0 12px;
+    padding: 8px;
+    text-align: center;
+    color: var(--primary);
+    background: var(--tint);
+    font-size: 17px;
+    letter-spacing: 0.06em;
+    border-bottom: 3px solid var(--accent);
+}
+
+table { width: 100%; border-collapse: collapse; }
+
+.info th { text-align: left; color: var(--muted); font-weight: 600; width: 16%; padding: 5px 8px; }
+.info td { padding: 5px 8px; width: 34%; }
+.info { margin-bottom: 14px; }
+
+.items { margin-bottom: 10px; }
+.items th { background: var(--primary); color: #fff; text-align: left; padding: 8px; font-weight: 600; }
+.items td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.items .num, .totals .num { text-align: right; white-space: nowrap; }
+.items.stages td { height: 30px; }
+.items.stages td:first-child { width: 40%; }
+
+.totals-row { display: flex; gap: 20px; justify-content: space-between; align-items: flex-start; }
+.words { flex: 1; }
+.label { display: block; color: var(--muted); font-weight: 600; margin: 6px 0 4px; }
+.totals { width: 45%; }
+.totals td { padding: 6px 8px; text-align: right; }
+.totals tr.grand td { background: var(--tint); font-weight: 700; font-size: 14px; }
+.totals tr.grand td.num { background: #e3f6e8; }
+
+.terms { margin-top: 18px; padding: 8px 10px; background: #fafbfd; border: 1px solid var(--line); }
+.terms p { margin: 3px 0; }
+.note { margin-top: 14px; }
+
+.signs { display: flex; justify-content: space-between; margin-top: 50px; gap: 20px; text-align: center; }
+.signs div { flex: 1; border-top: 1px solid var(--line); padding-top: 8px; color: var(--muted); }
+.signs strong { color: var(--ink); }
+
+@media (max-width: 800px) {
+    .sheet { padding: 16px; min-height: 0; }
+    .totals-row { flex-direction: column; }
+    .totals { width: 100%; }
+}
+
+/* Printing: only the A4 sheet, with colours kept */
+@page { size: A4; margin: 0; }
+@media print {
+    body { background: #fff; }
+    .print-toolbar { display: none; }
+    .sheet { margin: 0; box-shadow: none; width: 210mm; min-height: 0; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

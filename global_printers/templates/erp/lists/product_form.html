@@ -1,0 +1,74 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if obj %}{{ obj.code }} · {{ obj.group_path }}{% if obj.size %} · {{ obj.size }}{% endif %}{% else %}Something you make and sell: cover, bill book, notice, invitation, calendar ...{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" novalidate>
+        {% csrf_token %}
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='info' %}</span>Item details</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.name %}</div>
+            {% include 'erp/partials/field.html' with field=form.size %}
+        </div>
+        <datalist id="sizeNames">{% for v in sizes %}<option value="{{ v }}">{% endfor %}</datalist>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='list' %}</span>Group</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/select_add.html' with field=form.section kind='product-sections' %}
+            {% include 'erp/partials/select_add.html' with field=form.category kind='product-categories' parent='id_section' %}
+            {% include 'erp/partials/select_add.html' with field=form.sub_category kind='product-sub-categories' parent='id_category' %}
+        </div>
+        <p class="muted small">Section › Category › Sub-category, e.g. Covers and envelopes › Kraft cover › Printed, or Bill books and pads › Bill book › Duplicate. Pick the section first; the next list shows only what is under it.</p>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span>How it is made</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.paper %}</div>
+            {% include 'erp/partials/field.html' with field=form.gsm %}
+            {% include 'erp/partials/field.html' with field=form.machine %}
+            {% include 'erp/partials/field.html' with field=form.colours %}
+            {% include 'erp/partials/field.html' with field=form.sides %}
+            {% include 'erp/partials/select_add.html' with field=form.finishing kind='finishes' %}
+        </div>
+        <p class="muted small">Paper / board is picked from the paper list. Leave blank if it changes every job.</p>        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span>Selling</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.unit %}
+            {% include 'erp/partials/field.html' with field=form.pack_qty %}
+            {% include 'erp/partials/field.html' with field=form.sale_rate %}
+            {% include 'erp/partials/field.html' with field=form.gst_percent %}
+            {% include 'erp/partials/field.html' with field=form.hsn_code %}
+        </div>
+        <datalist id="unitNames">{% for v in units %}<option value="{{ v }}">{% endfor %}</datalist>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='list' %}</span>Other details</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+            {% include 'erp/partials/field.html' with field=form.order %}
+        </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save item</button>
+            {% if not obj %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:master_list' m.slug %}" class="btn btn-ghost">Cancel</a>
+            {% if obj %}<a href="{% url 'erp:master_delete' m.slug obj.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% include 'erp/partials/quick_add_dialog.html' %}
+{% endblock %}

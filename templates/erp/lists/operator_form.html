@@ -1,0 +1,68 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if obj %}{{ obj.code }}{% if obj.operator_type %} · {{ obj.operator_type }}{% endif %}{% else %}A person on the floor. Job cards are planned with an operator{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" novalidate>
+        {% csrf_token %}
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='info' %}</span>Basic information</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.name %}</div>
+            {% include 'erp/partials/select_add.html' with field=form.operator_type kind='operator-types' %}
+            {% include 'erp/partials/field.html' with field=form.mobile %}
+            {% include 'erp/partials/field.html' with field=form.alt_mobile %}
+            {% include 'erp/partials/field.html' with field=form.joining_date %}
+            {% include 'erp/partials/field.html' with field=form.experience_years %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span>Machines and work</h3>
+        <div class="field field-radio field-multi{% if form.machines.errors %} has-error{% endif %}">
+            <label>{{ form.machines.label }}</label>
+            {% if form.machines.field.queryset %}{{ form.machines }}{% else %}<p class="muted small keep">No machines yet. Add them in <a href="{% url 'erp:master_list' 'machines' %}">Master Data → Machines</a>.</p>{% endif %}
+            <small class="help">{{ form.machines.help_text }}</small>
+            {% for error in form.machines.errors %}<small class="error">{{ error }}</small>{% endfor %}
+        </div>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.shift %}
+            {% include 'erp/partials/field.html' with field=form.skill %}
+            {% include 'erp/partials/field.html' with field=form.wage_type %}
+            {% include 'erp/partials/field.html' with field=form.wage_rate %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='pin' %}</span>Address and emergency contact</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.address %}</div>
+            {% include 'erp/partials/field.html' with field=form.emergency_name %}
+            {% include 'erp/partials/field.html' with field=form.emergency_phone %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='list' %}</span>Other details</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        </div>
+
+        {% if obj and used %}<p class="muted small keep">Used on {{ used }} {{ m.used_label }}. <a href="{% url 'erp:jobcard_list' %}?operator={{ obj.pk }}">See them</a></p>{% endif %}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save operator</button>
+            {% if not obj %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:master_list' m.slug %}" class="btn btn-ghost">Cancel</a>
+            {% if obj %}<a href="{% url 'erp:master_delete' m.slug obj.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% include 'erp/partials/quick_add_dialog.html' %}
+{% endblock %}

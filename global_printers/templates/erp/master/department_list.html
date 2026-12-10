@@ -1,0 +1,99 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}Department creation{% endblock %}
+{% block heading %}Department creation{% endblock %}
+{% block subheading %}Departments people work in and the sections inside each one. Rights are set per department{% endblock %}
+
+{% block content %}
+<div class="kpis">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='customers' %}</span><span class="kpi-label">Departments</span><span class="kpi-value" data-dkpi="departments">{{ kpi.departments }}</span><span class="kpi-note">in the list</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='list' %}</span><span class="kpi-label">Total sections</span><span class="kpi-value" data-dkpi="sections">{{ kpi.sections }}</span><span class="kpi-note">all departments</span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">Without sections</span><span class="kpi-value" data-dkpi="empty">{{ kpi.empty }}</span><span class="kpi-note">no section added yet</span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Largest{% if kpi.largest %} · {{ kpi.largest.1 }} section{{ kpi.largest.1|pluralize }}{% endif %}</span><span class="kpi-value kpi-text">{{ kpi.largest.0|default:"-" }}</span><span class="kpi-note">most sections</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Departments</h2>
+        <a href="{% url 'erp:master_create' 'departments' %}" class="btn btn-accent btn-sm">+ Create Department</a>
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search department or section..." aria-label="Search">
+        <button type="submit" class="btn btn-primary btn-sm">Search</button>
+        <a href="{% url 'erp:master_list' 'departments' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet dept-table">
+            <thead>
+                <tr>
+                    <th>ID</th><th>Department</th><th>Created at</th><th>Created by</th><th>Updated at</th><th>Updated by</th>
+                    <th>Sections</th><th class="num">Users</th><th>Status</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in rows %}
+                <tr class="clickable" data-href="{% url 'erp:master_edit' 'departments' r.d.pk %}">
+                    <td><span class="id-pill">{{ r.d.pk }}</span></td>
+                    <td>
+                        <span class="dept-name">
+                            <span class="dept-ico" style="background: {{ r.colour }}">{% include 'erp/partials/icon.html' with name=r.icon %}</span>
+                            <a href="{% url 'erp:master_edit' 'departments' r.d.pk %}"><strong>{{ r.d.name }}</strong></a>
+                        </span>
+                    </td>
+                    <td class="nowrap">{{ r.d.created_at|date:"d/m/Y, H:i"|default:"—" }}</td>
+                    <td>{% if r.created_by %}<span class="who"><span class="who-ini">{{ r.created_by.initials }}</span>{{ r.created_by.name }}</span>{% else %}—{% endif %}</td>
+                    <td class="nowrap">{{ r.d.updated_at|date:"d/m/Y, H:i"|default:"—" }}</td>
+                    <td>{% if r.updated_by %}<span class="who"><span class="who-ini">{{ r.updated_by.initials }}</span>{{ r.updated_by.name }}</span>{% else %}—{% endif %}</td>
+                    <td><button type="button" class="sec-badge" data-sections="{{ r.d.pk }}">{% include 'erp/partials/icon.html' with name='list' %} <span data-sec-count="{{ r.d.pk }}">{{ r.d.n_sections }} section{{ r.d.n_sections|pluralize }}</span></button></td>
+                    <td class="num">{{ r.d.users }}</td>
+                    <td>
+                            <form method="post" action="{% url 'erp:master_active' 'departments' r.d.pk %}" class="status-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <select name="status" class="status-select st-{% if r.d.is_active %}active{% else %}inactive{% endif %}" aria-label="Active or inactive" data-current="{% if r.d.is_active %}active{% else %}inactive{% endif %}">
+                                    <option value="active" {% if r.d.is_active %}selected{% endif %}>Active</option>
+                                    <option value="inactive" {% if not r.d.is_active %}selected{% endif %}>Inactive</option>
+                                </select>
+                                <noscript><button type="submit" class="btn btn-ghost btn-sm">Save</button></noscript>
+                            </form>
+                    </td>
+                    <td class="nowrap"><a href="{% url 'erp:master_edit' 'departments' r.d.pk %}">Edit</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="10" class="empty">No departments{% if q %} for this search{% endif %}. <a href="{% url 'erp:master_create' 'departments' %}">Create the first one</a>.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+<p class="muted small">Click "N sections" to see, add, rename or delete the sections of a department. Delete a department from its Edit page; one used by users cannot be deleted: set it to Inactive instead.</p>
+
+{# Sections pop-up (erp.js "Department sections") #}
+<dialog class="sec-dialog" id="secDialog" aria-labelledby="secTitle"
+        data-add-url="{% url 'erp:section_add' 0 %}" data-edit-url="{% url 'erp:section_edit' 0 %}" data-delete-url="{% url 'erp:section_delete' 0 %}">
+    <div class="secd-head">
+        <h3 id="secTitle">Sections</h3>
+        <button type="button" class="sec-close" data-sec-close aria-label="Close">×</button>
+    </div>
+    <div class="sec-body">
+        <div class="sec-tools"><button type="button" class="btn btn-primary btn-sm" data-sec-add>+ Add Section</button></div>
+        <form class="sec-new" data-sec-form hidden>
+            {% csrf_token %}
+            <input type="text" name="name" maxlength="80" placeholder="Section name, e.g. Manager" autocomplete="off" aria-label="Section name">
+            <button type="submit" class="btn btn-accent btn-sm">Save</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-sec-cancel>Cancel</button>
+        </form>
+        <small class="error" data-sec-error hidden></small>
+        <div class="sec-table-wrap">
+            <table class="table sec-table">
+                <thead><tr><th>ID</th><th>Section</th><th>Created at</th><th>Created by</th><th>Updated at</th><th>Updated by</th><th></th></tr></thead>
+                <tbody data-sec-rows></tbody>
+            </table>
+        </div>
+    </div>
+</dialog>
+{{ sections_data|json_script:"sectionsData" }}
+{% endblock %}

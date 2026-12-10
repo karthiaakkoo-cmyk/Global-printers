@@ -1,0 +1,102 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Job Cards{% endblock %}
+{% block heading %}Job Cards{% endblock %}
+{% block subheading %}One row per job on the floor: machine, operator, planned and good quantity, waste and hours{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-5">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Job cards this month</span><span class="kpi-value" data-kpi="cards_this_month">{{ s.cards_this_month }}</span><span class="kpi-note">{{ s.today|date:"F Y" }}</span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Good copies this month</span><span class="kpi-value" data-kpi="good_this_month">{{ s.good_this_month|inr }}</span><span class="kpi-note">copies</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">Waste this month</span><span class="kpi-value" data-kpi="waste_pct_this_month">{{ s.waste_pct_this_month|inr:1 }}%</span><span class="kpi-note">waste ÷ (good + waste)</span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">Machine hours</span><span class="kpi-value" data-kpi="hours_this_month">{{ s.hours_this_month|inr:1 }}</span><span class="kpi-note">this month</span></div>
+    <div class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Running now</span><span class="kpi-value" data-kpi="running_now">{{ s.running_now }}</span><span class="kpi-note">job cards</span></div>
+</div>
+
+{% if not has_lists %}
+<div class="msg msg-info">First type your machines and operators in <a href="{% url 'erp:master_list' 'machines' %}">Master Data → Machines</a> and <a href="{% url 'erp:master_list' 'operators' %}">Operators</a>. Then add job cards.</div>
+{% endif %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Job cards</h2>
+        <div class="toolbar-inline">
+            <a href="{% url 'erp:machine_board' %}" class="btn btn-ghost btn-sm">Machine Board</a>
+            <a href="{% url 'erp:jobcard_create' %}" class="btn btn-accent btn-sm">+ New job card</a>
+        </div>
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Search job card no., customer, job..." aria-label="Search">
+        <select name="type" aria-label="Type">
+            <option value="">B to B and B to C</option>
+            {% for code, label in order_types %}<option value="{{ code }}" {% if code == f.type %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            {% for code, label in statuses %}<option value="{{ code }}" {% if code == f.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="machine" aria-label="Machine">
+            <option value="">All machines</option>
+            {% for m in machines %}<option value="{{ m.id }}" {% if m.id|stringformat:"s" == f.machine %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
+        </select>
+        <select name="operator" aria-label="Operator">
+            <option value="">All operators</option>
+            {% for o in operators %}<option value="{{ o.id }}" {% if o.id|stringformat:"s" == f.operator %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:jobcard_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead>
+                <tr>
+                    <th>Job card no.</th><th>Type</th><th>Status</th><th>Date</th><th>Customer</th><th>Job</th><th>Machine</th><th>Operator</th>
+                    <th class="num">Planned qty</th><th class="num">Good copies</th><th class="num">Waste qty</th>
+                    <th class="num">Hours</th><th>Needed by</th><th class="num">Waste %</th><th class="num">Output / hour</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for c in page %}
+                <tr class="clickable" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td><span class="badge ot-{{ c.order_type }}" title="{{ c.get_order_type_display }}">{{ c.order_short }}</span></td>
+                    <td>
+                        {% if can_edit %}
+                        <form method="post" action="{% url 'erp:jobcard_status' c.pk %}" class="status-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <select name="status" class="status-select st-{{ c.status }}" aria-label="Status of {{ c.card_no }}" data-current="{{ c.status }}">
+                                {% for code, label in statuses %}<option value="{{ code }}" {% if code == c.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                            </select>
+                            <noscript><button type="submit" class="btn btn-ghost btn-sm">Save</button></noscript>
+                        </form>
+                        {% else %}
+                        <span class="badge st-{{ c.status }}">{{ c.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
+                    <td>{{ c.customer.name }}</td>
+                    <td>{{ c.job }}{% if c.job_order_id %} <span class="muted small">· job order linked</span>{% endif %}</td>
+                    <td>{{ c.machine.name }}</td>
+                    <td>{{ c.operator.name }}</td>
+                    <td class="num">{{ c.planned_qty|inr }}</td>
+                    <td class="num">{% if c.good_qty %}{{ c.good_qty|inr }}{% else %}-{% endif %}</td>
+                    <td class="num">{% if c.good_qty or c.waste_qty %}{{ c.waste_qty|inr }}{% else %}-{% endif %}</td>
+                    <td class="num">{% if c.hours %}{{ c.hours|inr:1 }}{% else %}-{% endif %}</td>
+                    <td class="nowrap">{{ c.needed_by|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="num">{{ c.waste_pct|inr:1 }}%</td>
+                    <td class="num"><strong>{{ c.output_per_hour|inr }}</strong></td>
+                    <td class="nowrap">{% if can_edit %}<a href="{% url 'erp:jobcard_edit' c.pk %}">Edit</a> · {% endif %}<a href="{% url 'erp:jobcard_print' c.pk %}" title="Print the A4 job card">Print</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="16" class="empty">No job cards yet. <a href="{% url 'erp:jobcard_create' %}">Add the first one</a>.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

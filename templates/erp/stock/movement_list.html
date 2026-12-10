@@ -1,0 +1,85 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Inward &amp; Issue{% endblock %}
+{% block heading %}Inward &amp; Issue{% endblock %}
+{% block subheading %}Every movement of paper, ink, plates and consumables: one row each. Inward from a supplier, Issue to work, or Return{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-5">
+    <a href="{% url 'erp:stock_movement_list' %}?movement=inward" class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='box' %}</span><span class="kpi-label">Bought this month</span><span class="kpi-value">₹{{ s.bought_this_month|inr }}</span><span class="kpi-note">inward value · {{ s.today|date:"F Y" }}</span></a>
+    <a href="{% url 'erp:stock_movement_list' %}?movement=issue" class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Used this month</span><span class="kpi-value">₹{{ s.used_this_month|inr }}</span><span class="kpi-note">issue value</span></a>
+    <a href="{% url 'erp:stock_reorder' %}" class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Stock value now</span><span class="kpi-value">₹{{ s.stock_value|inr }}</span><span class="kpi-note">at your list rates</span></a>
+    <a href="{% url 'erp:stock_reorder' %}?show=reorder" class="kpi kpi-orange"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">To reorder</span><span class="kpi-value">{{ s.to_reorder }}</span><span class="kpi-note">items at or below the level</span></a>
+    <div class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Movements</span><span class="kpi-value">{{ s.movements|inr }}</span><span class="kpi-note">rows typed</span></div>
+</div>
+
+{% if not has_items %}
+<div class="msg msg-info">First type your items (code, unit, opening stock, reorder level, rate) and machines / places in Master Data → <a href="{% url 'erp:master_list' 'stock-items' %}">Items</a> and <a href="{% url 'erp:master_list' 'stock-places' %}">Stock places</a>. Then add movements here.</div>
+{% endif %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Stock movements</h2>
+        <div class="toolbar-inline">
+            <a href="{% url 'erp:stock_reorder' %}" class="btn btn-ghost btn-sm">Stock &amp; Reorder</a>
+            {% if can_edit %}
+            <a href="{% url 'erp:stock_movement_create' %}?movement=inward" class="btn btn-primary btn-sm">+ Inward</a>
+            <a href="{% url 'erp:stock_movement_create' %}?movement=issue" class="btn btn-accent btn-sm">+ Issue</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Search code, item, supplier, bill / job no..." aria-label="Search">
+        <select name="movement" aria-label="Movement">
+            <option value="">All movements</option>
+            {% for code, label in movements %}<option value="{{ code }}" {% if code == f.movement %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="item" aria-label="Item">
+            <option value="">All items</option>
+            {% for i in items %}<option value="{{ i.id }}" {% if i.id|stringformat:"s" == f.item %}selected{% endif %}>{{ i.code }} · {{ i.description }}</option>{% endfor %}
+        </select>
+        <select name="place" aria-label="Machine / place">
+            <option value="">All machines / places</option>
+            {% for p in places %}<option value="{{ p.id }}" {% if p.id|stringformat:"s" == f.place %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:stock_movement_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead>
+                <tr>
+                    <th>Date</th><th>Movement</th><th>Code</th><th>Description</th><th class="num">Qty</th><th>Unit</th>
+                    <th>Machine / place</th><th>Supplier / issued to</th><th>Bill / job no.</th><th>Note</th>
+                    <th class="num">Rate ₹</th><th class="num">Value ₹</th><th class="num">Stock +/-</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for m in page %}
+                <tr class="clickable" data-href="{% url 'erp:stock_movement_edit' m.pk %}">
+                    <td class="nowrap"><a href="{% url 'erp:stock_movement_edit' m.pk %}">{{ m.date|date:"d-M-Y" }}</a></td>
+                    <td><span class="badge mv-{{ m.movement }}">{{ m.get_movement_display }}</span></td>
+                    <td><strong>{{ m.item.code }}</strong></td>
+                    <td>{{ m.item.description }}</td>
+                    <td class="num"><strong>{{ m.qty|qty }}</strong></td>
+                    <td>{{ m.item.unit }}</td>
+                    <td>{{ m.place.name|default:"-" }}</td>
+                    <td>{{ m.party|default:"-" }}</td>
+                    <td>{{ m.ref|default:"-" }}</td>
+                    <td class="muted small">{{ m.note }}</td>
+                    <td class="num">{{ m.rate|inr:2 }}</td>
+                    <td class="num">{{ m.value|inr:2 }}</td>
+                    <td class="num {% if m.signed_qty < 0 %}danger-text{% else %}good-text{% endif %}">{% if m.signed_qty > 0 %}+{% endif %}{{ m.signed_qty|qty }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="13" class="empty">No stock movements{% if querystring %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:stock_movement_create' %}">Add the first one</a>.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

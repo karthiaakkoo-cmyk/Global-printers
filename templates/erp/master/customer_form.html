@@ -1,0 +1,138 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if customer %}{{ customer.code }} · {{ customer.get_customer_type_display }}{% if customer.city %} · {{ customer.city }}{% endif %}{% else %}Someone you print for. Quotations and job cards use this{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel cu-sheet">
+    <form method="post" class="panel-body" id="customerForm" novalidate>
+        {% csrf_token %}
+        <h2 class="cu-head">Customer creation</h2>
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="cu-grid">
+            {% include 'erp/partials/field.html' with field=form.customer_type %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.name %}</div>
+
+            {% include 'erp/partials/field.html' with field=form.contact_person %}
+            {% include 'erp/partials/field.html' with field=form.phone %}
+            {% include 'erp/partials/field.html' with field=form.alt_phone %}
+            {% include 'erp/partials/field.html' with field=form.email %}
+
+            {% include 'erp/partials/field.html' with field=form.gstin %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.address %}</div>
+            {% include 'erp/partials/select_add.html' with field=form.city kind='cities' %}
+
+            {% include 'erp/partials/field.html' with field=form.pan %}
+            {% include 'erp/partials/field.html' with field=form.pincode %}
+
+            {% include 'erp/partials/select_add.html' with field=form.district kind='districts' %}
+            {% include 'erp/partials/select_add.html' with field=form.state kind='states' %}
+            {% include 'erp/partials/select_add.html' with field=form.source kind='lead-sources' %}
+
+            {% include 'erp/partials/select_add.html' with field=form.business_category kind='business-categories' %}
+            {% include 'erp/partials/select_add.html' with field=form.industry kind='industry-sectors' %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+
+        <!-- ===== Credit ===== -->
+        <h3 class="cu-sub">Credit</h3>
+        <div class="cu-grid">
+            {% include 'erp/partials/field.html' with field=form.credit_days %}
+            {% include 'erp/partials/field.html' with field=form.credit_limit %}
+        </div>
+
+        <!-- ===== Rate master: this customer's rate per product type ===== -->
+        <div class="rate-master">
+            <div class="rm-bar">
+                <h3 class="rm-title">Rate master</h3>
+                <button type="button" class="rm-chip" data-open-dialog="rateHistory"{% if not customer %} disabled title="Save the customer first"{% endif %}>{% include 'erp/partials/icon.html' with name='list' %} History</button>
+                <div class="rm-chip rm-method" role="radiogroup" aria-label="Pricing method">
+                    <span class="rm-label">Pricing method:</span>
+                    {% for radio in form.pricing_method %}<label class="rm-opt">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+                </div>
+                {% for e in form.pricing_method.errors %}<small class="error">{{ e }}</small>{% endfor %}
+            </div>
+            {{ rates.management_form }}
+            {% for e in rates.non_form_errors %}<div class="msg msg-error">{{ e }}</div>{% endfor %}
+            <table class="jc-table" id="rateTable">
+                <thead><tr><th class="jc-sno">S.No</th><th class="jc-wide">Product type</th><th>Confirm rate ₹</th><th class="rm-act">Action</th></tr></thead>
+                <tbody>
+                {% for f in rates %}{% include 'erp/master/_rate_row.html' %}{% endfor %}
+                </tbody>
+            </table>
+            <template id="rateRowTpl">{% with f=rates.empty_form %}{% include 'erp/master/_rate_row.html' %}{% endwith %}</template>
+        </div>
+
+        {% if customer and lead %}<p class="muted small keep">Came from the lead of {{ lead.date|date:"d-M-Y" }} (<a href="{% url 'erp:lead_edit' lead.pk %}">{{ lead.name }}</a>).</p>{% endif %}
+        <div class="cu-actions">
+            <a href="{% url 'erp:customer_list' %}" class="btn cu-cancel">Cancel</a>
+            <button type="submit" class="btn cu-save">Save</button>
+            {% if not customer %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            {% if customer %}
+                <a href="{% url 'erp:job_create' %}?customer={{ customer.pk }}" class="btn btn-primary">+ New quotation</a>
+                <a href="{% url 'erp:customer_delete' customer.pk %}" class="btn btn-ghost danger-text">Delete</a>
+            {% endif %}
+        </div>
+    </form>
+</section>
+
+{% if customer %}
+<dialog class="quick-add rm-history" id="rateHistory" aria-labelledby="rateHistoryTitle">
+    <div class="quick-add-body">
+        <h3 id="rateHistoryTitle">Rate history · {{ customer.name }}</h3>
+        <div class="table-wrap">
+            <table class="table sheet">
+                <thead><tr><th>Date</th><th>Product type</th><th>What</th><th class="num">Old rate ₹</th><th class="num">New rate ₹</th><th>By</th></tr></thead>
+                <tbody>
+                {% for h in rate_history %}
+                    <tr>
+                        <td class="nowrap">{{ h.changed_at|date:"d-M-Y h:i A" }}</td>
+                        <td>{{ h.product_type.name|default:h.product_name }}</td>
+                        <td><span class="badge {% if h.action == 'Removed' %}st-cancelled{% elif h.action == 'Added' %}st-confirmed{% else %}st-quote{% endif %}">{{ h.action }}</span></td>
+                        <td class="num">{% if h.old_rate is not None %}{{ h.old_rate }}{% else %}-{% endif %}</td>
+                        <td class="num">{% if h.new_rate is not None %}<strong>{{ h.new_rate }}</strong>{% else %}-{% endif %}</td>
+                        <td>{{ h.changed_by.username|default:"-" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="6" class="empty">No rate changes yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="form-actions"><button type="button" class="btn btn-ghost btn-sm" data-close-dialog>Close</button></div>
+    </div>
+</dialog>
+{% endif %}
+{% include 'erp/partials/quick_add_dialog.html' %}
+
+{% if customer %}
+<section class="panel">
+    <h2 class="panel-title">Jobs for {{ customer.name }}</h2>
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead><tr><th>Quotation no.</th><th>Date</th><th>Job</th><th class="num">Qty</th><th class="num">Total ₹</th><th>Status</th><th class="num">Received ₹</th><th class="num">Balance ₹</th></tr></thead>
+            <tbody>
+            {% for j in jobs %}
+                <tr>
+                    <td><a href="{% url 'erp:job_detail' j.pk %}">{{ j.job_no }}</a></td>
+                    <td class="nowrap">{{ j.date|date:"d-M-Y" }}</td>
+                    <td>{{ j.job }}</td>
+                    <td class="num">{{ j.quantity|inr }}</td>
+                    <td class="num">₹{{ j.total|inr }}</td>
+                    <td><span class="badge st-{{ j.status }}">{{ j.get_status_display }}</span></td>
+                    <td class="num">₹{{ j.received|inr }}</td>
+                    <td class="num"><strong>₹{{ j.balance|inr }}</strong></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8" class="empty">No jobs yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

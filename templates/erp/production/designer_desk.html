@@ -1,0 +1,118 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Designer{% endblock %}
+{% block heading %}Designer{% endblock %}
+{% block subheading %}Job cards waiting for design. When the customer approves, the job goes to Printing{% endblock %}
+
+{% block content %}
+<div class="kpis">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">To design</span><span class="kpi-value">{{ waiting|length }}</span><span class="kpi-note"><a href="?show=todo">waiting here</a></span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">Late</span><span class="kpi-value">{{ late }}</span><span class="kpi-note">past the needed-by date</span></div>
+    <div class="kpi kpi-orange"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='mail' %}</span><span class="kpi-label">Proof sent</span><span class="kpi-value">{{ proofs_out }}</span><span class="kpi-note"><a href="?ds=proof">waiting for customer OK</a></span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Done today</span><span class="kpi-value">{{ done|length }}</span><span class="kpi-note"><a href="?show=done">sent to Printing</a></span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Designer</h2>
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search card no., job, customer..." aria-label="Search">
+        <select name="show" aria-label="Show">
+            <option value="">All</option>
+            <option value="todo" {% if f.show == 'todo' %}selected{% endif %}>To design</option>
+            <option value="done" {% if f.show == 'done' %}selected{% endif %}>Design done</option>
+        </select>
+        <select name="ds" aria-label="Design status">
+            <option value="">All design status</option>
+            {% for code, label in design_statuses %}{% if code != 'approved' and code != 'reprint' %}<option value="{{ code }}" {% if code == f.ds %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}
+        </select>
+        <select name="designer" aria-label="Designer">
+            <option value="">All designers</option>
+            <option value="me" {% if f.designer == 'me' %}selected{% endif %}>My jobs</option>
+            <option value="none" {% if f.designer == 'none' %}selected{% endif %}>Not given to anyone</option>
+            {% for u in designers %}<option value="{{ u.pk }}" {% if u.pk|stringformat:"s" == f.designer %}selected{% endif %}>{{ u|who }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:designer_desk' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet dk-table">
+            <thead>
+                <tr>
+                    <th>Job card</th><th>Needed by</th><th>Job</th><th>Customer</th><th class="num">Qty</th><th>Colour / size</th>
+                    <th>Design status</th><th>Designer</th><th>Proof</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for c in page %}
+                {% if c.stage == 'designing' %}
+                <tr class="clickable{% if c.late %} row-late{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td>{% if c.needed_by %}<span class="dk-due{% if c.late %} is-late{% elif c.due_today %} is-today{% endif %}">{% if c.late %}Late · {% elif c.due_today %}Today · {% endif %}{{ c.needed_by|date:"d-m-Y" }}</span>{% else %}—{% endif %}</td>
+                    <td>{{ c.job }}{% if c.notes %}<small class="dk-sub" title="{{ c.notes }}">{{ c.notes|truncatechars:40 }}</small>{% endif %}</td>
+                    <td>{{ c.customer.name }}</td>
+                    <td class="num">{{ c.planned_qty|inr:0 }}</td>
+                    <td>{{ c.colour|default:"" }}{% if c.colour and c.size %} · {% endif %}{{ c.size|default:"" }}{% if not c.colour and not c.size %}—{% endif %}</td>
+                    {% if can_edit %}
+                    <td>
+                        <select name="design_status" form="ds-{{ c.pk }}" class="dk-in dk-pick dk-d-{{ c.design_status }}" aria-label="Design status of {{ c.card_no }}" data-no-search>
+                            {% for code, label in design_statuses %}<option value="{{ code }}" {% if code == c.design_status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td>
+                        <select name="designer" form="ds-{{ c.pk }}" class="dk-in" aria-label="Designer of {{ c.card_no }}" data-no-search>
+                            <option value="">— Designer —</option>
+                            {% for u in designers %}<option value="{{ u.pk }}" {% if u.pk == c.designer_id %}selected{% endif %}>{{ u|who }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="dk-proof-cell">
+                        {% if c.proof %}<a class="dk-proof" href="{{ c.proof.url }}" target="_blank" rel="noopener" title="{{ c.proof.name|basename }}">{% include 'erp/partials/icon.html' with name='file' %} View</a>{% endif %}
+                        <label class="dk-file" title="Allowed: {{ proof_types }} · up to {{ max_mb }} MB">
+                            <input type="file" name="proof" form="ds-{{ c.pk }}" accept="{{ proof_types }}">
+                            <span>{% if c.proof %}Change{% else %}Attach{% endif %}</span>
+                        </label>
+                    </td>
+                    <td class="dk-btns">
+                        <form method="post" action="{% url 'erp:designer_action' c.pk %}" enctype="multipart/form-data" id="ds-{{ c.pk }}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" name="action" value="save" class="btn btn-ghost btn-sm">Save</button>
+                            <button type="submit" name="action" value="done" class="btn btn-accent btn-sm" title="Design approved: send to Printing">Approved →</button>
+                        </form>
+                    </td>
+                    {% else %}
+                    <td><span class="dk-stage dk-d-{{ c.design_status }}">{{ c.get_design_status_display }}</span></td>
+                    <td>{{ c.designer|who }}</td>
+                    <td>{% if c.proof %}<a href="{{ c.proof.url }}" target="_blank" rel="noopener">View</a>{% else %}—{% endif %}</td>
+                    <td></td>
+                    {% endif %}
+                </tr>
+                {% else %}
+                <tr class="clickable dk-row-done" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td>{{ c.needed_by|date:"d-m-Y"|default:"—" }}</td>
+                    <td>{{ c.job }}</td>
+                    <td>{{ c.customer.name }}</td>
+                    <td class="num">{{ c.planned_qty|inr:0 }}</td>
+                    <td>{{ c.colour|default:"" }}{% if c.colour and c.size %} · {% endif %}{{ c.size|default:"" }}{% if not c.colour and not c.size %}—{% endif %}</td>
+                    <td><span class="dk-stage dk-d-{{ c.design_status }}">{{ c.get_design_status_display }}</span>
+                        <small class="dk-sub">done {{ c.design_done_at|date:"d-m h:i A" }}</small></td>
+                    <td>{{ c.designer|default:c.design_by|who }}</td>
+                    <td>{% if c.proof %}<a class="dk-proof" href="{{ c.proof.url }}" target="_blank" rel="noopener" title="{{ c.proof.name|basename }}">{% include 'erp/partials/icon.html' with name='file' %} View</a>{% else %}—{% endif %}</td>
+                    <td class="dk-btns"><span class="dk-stage dk-s-{{ c.stage }}">Now: {{ c.get_stage_display }}</span></td>
+                </tr>
+                {% endif %}
+            {% empty %}
+                <tr><td colspan="10" class="empty">{% if q or f.ds or f.designer or f.show %}Nothing matches these filters.{% else %}Nothing to design now. New job cards come here first.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+
+{% endblock %}

@@ -1,0 +1,13 @@
+{# Small summary cards above a list. cards = [{label, value, note, tone (blue/green/red/purple/orange/sky), icon, href}] #}
+{% if cards %}
+<div class="kpis list-kpis">
+    {% for c in cards %}
+    <div class="kpi kpi-{{ c.tone|default:'blue' }}">
+        <span class="kpi-ico">{% include 'erp/partials/icon.html' with name=c.icon|default:'list' %}</span>
+        <span class="kpi-label">{{ c.label }}</span>
+        <span class="kpi-value">{% if c.href %}<a href="{{ c.href }}">{{ c.value }}</a>{% else %}{{ c.value }}{% endif %}</span>
+        {% if c.note %}<span class="kpi-note">{{ c.note }}</span>{% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}

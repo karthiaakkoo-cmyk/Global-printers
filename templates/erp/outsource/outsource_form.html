@@ -1,0 +1,70 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if work %}{{ work.work_type }} · {{ work.vendor }} · {{ work.get_status_display }}{% else %}Out no. is given automatically when you save{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='orders' %}</span>Job and work</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.date %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.job_order %}</div>
+            {% include 'erp/partials/field.html' with field=form.work_type %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.vendor %}</div>
+            {% include 'erp/partials/field.html' with field=form.expected_date %}
+        </div>
+        <p class="muted small">Picking the work fills its usual vendor, unit, rate and expected date (Master Data → Outsource work types).</p>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span>Quantity and rate</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.qty %}
+            {% include 'erp/partials/field.html' with field=form.unit %}
+            {% include 'erp/partials/field.html' with field=form.rate %}
+            {% include 'erp/partials/field.html' with field=form.gst_percent %}
+        </div>
+        <div class="calc-preview" id="outPreview" aria-live="polite">
+            <div><span>Amount</span><strong data-out="amount">-</strong></div>
+            <div><span>GST</span><strong data-out="gst">-</strong></div>
+            <div><span>Total with GST</span><strong data-out="total">-</strong></div>
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='file' %}</span>What we sent</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.details %}</div>
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.sent_material %}</div>
+            <div class="span-2">{% include 'erp/partials/file_field.html' with field=form.design_file accept='.pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.cdr,.ai,.psd,.eps,.zip' %}</div>
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        </div>
+
+        {% if work %}
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='box' %}</span>When it comes back</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.received_qty %}
+            {% include 'erp/partials/field.html' with field=form.bill_no %}
+        </div>
+        <p class="muted small keep">Received on: {{ work.received_date|date:"d-M-Y"|default:"not yet" }}. Change the status from the Outsource work list.</p>
+        </div>
+        {% endif %}
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">{% if work %}Save{% else %}Save and send{% endif %}</button>
+            {% if not work %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and send another</button>{% endif %}
+            <a href="{% url 'erp:outsource_list' %}" class="btn btn-ghost">Cancel</a>
+            {% if work %}<a href="{% url 'erp:outsource_delete' work.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

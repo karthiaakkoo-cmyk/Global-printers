@@ -1,0 +1,70 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if job %}{{ job.customer.name }} · {{ job.job }}{% endif %}{% endblock %}
+
+{% block content %}
+{# Job order as a quotation sheet: header boxes, Particulars table with totals, footer with Save as quotation / Submit. #}
+<form method="post" id="jobOrderForm" class="jc-sheet" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+    {% if form.errors %}<div class="msg msg-error">Please check the boxes marked in red.</div>{% endif %}
+
+    <!-- ===== Header ===== -->
+    <section class="panel jc-block">
+        <div class="jc-head">
+            <div class="field"><label>Quotation no.</label><div class="jc-ro jc-no">{% if job %}{{ job.job_no }}{% else %}{{ next_no }}{% endif %}</div></div>
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% if job %}<div class="field"><label>Status</label><div class="jc-ro"><span class="badge st-{{ job.status }}">{{ job.get_status_display }}</span></div></div>{% else %}<div class="field"><label>Created by</label><div class="jc-ro">{{ request.user.get_full_name|default:request.user.username }}</div></div>{% endif %}
+            <div class="field-with-link jc-cust">
+                {% include 'erp/partials/field.html' with field=form.customer %}
+                <a href="{% url 'erp:customer_create' %}" class="btn btn-accent jc-add" title="New customer" aria-label="New customer">{% include 'erp/partials/icon.html' with name='plus' %}</a>
+            </div>
+            {% include 'erp/partials/field.html' with field=form.product_type %}
+            {% include 'erp/partials/field.html' with field=form.job_kind %}
+        </div>
+    </section>
+
+    <!-- ===== Particulars ===== -->
+    <section class="panel jc-block">
+        <h3 class="jc-title">Particulars details</h3>
+        <div class="jc-scroll">
+        <table class="jc-table">
+            <thead><tr>
+                <th class="jc-sno">S.No</th><th class="jc-wide">Item <span class="req">*</span></th><th>Size</th><th>Paper</th><th>GSM</th>
+                <th>Qty (copies) <span class="req">*</span></th><th>Price ₹ (all copies)</th><th>GST %</th><th>Your cost ₹</th>
+            </tr></thead>
+            <tbody><tr>
+                <td class="jc-sno">1</td>
+                {% for f in form.particulars %}
+                <td class="{% if f.errors %}has-error{% endif %}{% if forloop.first %} jc-wide{% endif %}">{{ f }}{% for e in f.errors %}<small class="error">{{ e }}</small>{% endfor %}{% if f.name == 'price' %}<small class="muted" id="priceHint" aria-live="polite"></small>{% endif %}</td>
+                {% endfor %}
+            </tr></tbody>
+        </table>
+        </div>
+        <!-- Live totals (erp.js) -->
+        <div class="jo-totals" id="jobPreview" aria-live="polite">
+            <div><span>Amount</span><strong data-preview="amount">-</strong></div>
+            <div><span>GST</span><strong data-preview="gst">-</strong></div>
+            <div class="jo-grand"><span>Total with GST</span><strong data-preview="total">-</strong></div>
+            <div><span>Profit</span><strong data-preview="profit">-</strong></div>
+        </div>
+    </section>
+
+    <!-- ===== Footer ===== -->
+    <section class="panel jc-block jc-foot">
+        <div class="jc-due">{% include 'erp/partials/field.html' with field=form.delivery_date %}</div>
+        <div class="jc-remark">{% include 'erp/partials/field.html' with field=form.notes %}</div>
+        <div class="jc-buttons">
+            {# Submit comes first in the page so the Enter key saves normally; CSS shows it last #}
+            <button type="submit" class="btn btn-accent jc-submit">Submit</button>
+            <button type="submit" name="save_as" value="jobcard" class="btn btn-primary">&#128640; Move to job card</button>
+            <a href="{% if job %}{% url 'erp:job_detail' job.pk %}{% else %}{% url 'erp:job_list' %}{% endif %}" class="btn btn-ghost">Cancel</a>
+            {% if not job %}<button type="submit" name="save_as" value="quote" class="btn btn-ghost">Save as quotation</button>{% endif %}
+        </div>
+    </section>
+</form>
+{{ form.customer_rates|json_script:'customerRates' }}
+{% endblock %}

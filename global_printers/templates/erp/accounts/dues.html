@@ -1,0 +1,54 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Customer Dues{% endblock %}
+{% block heading %}Customer Dues{% endblock %}
+{% block subheading %}Billed, received and balance of every customer. Billing by month on the right{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-4">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Balance to collect</span><span class="kpi-value">₹{{ d.totals.balance|inr }}</span><span class="kpi-note">all customers</span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='customers' %}</span><span class="kpi-label">Customers with dues</span><span class="kpi-value">{{ d.totals.with_dues }}</span><span class="kpi-note">follow up</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='orders' %}</span><span class="kpi-label">Billed</span><span class="kpi-value">₹{{ d.totals.billed|inr }}</span><span class="kpi-note">with GST</span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span><span class="kpi-label">Received</span><span class="kpi-value">₹{{ d.totals.received|inr }}</span><span class="kpi-note">against these jobs</span></div>
+</div>
+
+<section class="panel">
+    <h2 class="panel-title">Customer-wise billing and dues <small>(billing by month on the right: darker = more)</small></h2>
+    <div class="table-wrap">
+        <table class="table sheet dues">
+            <thead>
+                <tr>
+                    <th>Customer</th><th class="num">Jobs</th><th class="num">Billed ₹</th><th class="num">Received ₹</th>
+                    <th class="num">Balance ₹</th><th>Status</th>
+                    {% for m in d.months %}<th class="num">{{ m|date:"M y" }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in d.rows %}
+                <tr>
+                    <td><a href="{% url 'erp:customer_edit' r.customer.pk %}"><strong>{{ r.customer.name }}</strong></a></td>
+                    <td class="num">{{ r.jobs }}</td>
+                    <td class="num">₹{{ r.billed|inr }}</td>
+                    <td class="num">₹{{ r.received|inr }}</td>
+                    <td class="num databar-cell"><span class="databar" style="width: {{ r.balance_pct|floatformat:2 }}%"></span><strong>₹{{ r.balance|inr }}</strong></td>
+                    <td>{% if r.jobs == 0 %}<span class="badge st-none">No jobs</span>{% elif r.has_due %}<span class="badge st-due">To collect</span>{% else %}<span class="badge st-clear">Clear</span>{% endif %}</td>
+                    {% for value, heat in r.heat %}
+                        <td class="num heat" style="--heat: {{ heat|floatformat:3 }}" title="{{ r.customer.name }}: ₹{{ value|inr }}">{{ value|inr }}</td>
+                    {% endfor %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="12" class="empty">No customers yet. <a href="{% url 'erp:customer_create' %}">Add one</a>.</td></tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td>TOTAL</td><td class="num">{{ d.totals.jobs }}</td><td class="num">₹{{ d.totals.billed|inr }}</td>
+                    <td class="num">₹{{ d.totals.received|inr }}</td><td class="num">₹{{ d.totals.balance|inr }}</td><td></td>
+                    {% for v in d.totals.monthly %}<td class="num">{{ v|inr }}</td>{% endfor %}
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+{% endblock %}

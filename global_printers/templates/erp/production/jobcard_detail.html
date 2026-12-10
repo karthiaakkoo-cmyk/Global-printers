@@ -1,0 +1,169 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ card.card_no }}{% endblock %}
+{% block heading %}Job card{% endblock %}
+{% block subheading %}{{ card.card_no }} · {{ card.customer.name }} · {{ card.job }}{% endblock %}
+
+{% block content %}
+<div class="cp jc">
+
+    {# ---------- Cover ---------- #}
+    <section class="cp-cover jc-cover jc-{{ card.status }}">
+        <div class="cp-cover-art" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="cp-cover-row">
+            <span class="cp-avatar jc-icon" aria-hidden="true">{% include 'erp/partials/icon.html' with name='printer' %}</span>
+            <div class="cp-who">
+                <h2>{{ card.card_no }} <span class="jc-job">{{ card.job }}</span></h2>
+                <p>
+                    <span class="cp-chip"><b class="jc-dot"></b>{{ card.get_status_display }}</span>
+                    <span class="cp-chip">{{ card.order_short }}</span>
+                    <span class="cp-chip">{% include 'erp/partials/icon.html' with name='gear' %}{{ card.machine }}</span>
+                    <span class="cp-chip">{% include 'erp/partials/icon.html' with name='user' %}{{ card.operator }}</span>
+                    {% if card.needed_by %}<span class="cp-chip{% if late %} jc-late{% endif %}">{% include 'erp/partials/icon.html' with name='clock' %}{% if card.status == 'done' %}Needed by {{ card.needed_by|date:"d M" }}{% elif late %}{{ days_left|stringformat:"d"|cut:"-" }} day{{ days_left|pluralize }} late{% elif days_left == 0 %}Due today{% else %}{{ days_left }} day{{ days_left|pluralize }} left{% endif %}</span>{% endif %}
+                </p>
+            </div>
+            <div class="cp-actions">
+                {% if can_edit %}<a href="{% url 'erp:jobcard_edit' card.pk %}" class="btn btn-accent btn-sm">Edit</a>{% endif %}
+                <a href="{% url 'erp:jobcard_print' card.pk %}" class="btn btn-ghost btn-sm">Print</a>
+                {% if card.job_order %}<a href="{% url 'erp:job_detail' card.job_order_id %}" class="btn btn-ghost btn-sm">{{ card.job_order.job_no }}</a>{% endif %}
+            </div>
+        </div>
+    </section>
+
+    {# ---------- Stage ---------- #}
+    <section class="jc-steps">
+        <div class="jc-steps-line"><i style="width: {{ step_pct }}%"></i></div>
+        {% for s in steps %}
+        <div class="jc-step{% if s.on %} on{% endif %}{% if s.now %} now{% endif %}{% if s.now and card.status == 'on_hold' %} hold{% endif %}" style="--i: {{ forloop.counter0 }}">
+            <span>{% if s.on %}✓{% else %}{{ forloop.counter }}{% endif %}</span><b>{{ s.label }}</b>
+        </div>
+        {% endfor %}
+    </section>
+
+    <div class="cp-body">
+        {# ---------- Left: production and money ---------- #}
+        <aside class="cp-side">
+            <section class="cp-card cp-ring-card">
+                <h3>Production</h3>
+                <div class="cp-ring">
+                    <svg viewBox="0 0 120 120" role="img" aria-label="{{ done_pct }}% of the planned copies are good">
+                        <circle cx="60" cy="60" r="48" class="jc-ring-bg"/>
+                        {% if done_pct %}<circle cx="60" cy="60" r="48" class="cp-ring-fill" style="stroke-dasharray: {{ ring.good }} 301.59"/>{% endif %}
+                        {% if waste_part %}<circle cx="60" cy="60" r="48" class="jc-ring-waste" style="stroke-dasharray: {{ ring.waste }} 301.59; stroke-dashoffset: {{ ring.waste_offset }}"/>{% endif %}
+                    </svg>
+                    <div class="cp-ring-text"><strong data-countup>{{ done_pct }}%</strong><span>good copies</span></div>
+                </div>
+                <div class="cp-ring-legend">
+                    <div><i class="dot-paid"></i><span>Good</span><strong>{{ card.good_qty|inr }}</strong></div>
+                    <div><i class="dot-due"></i><span>Waste</span><strong>{{ card.waste_qty|inr }}</strong></div>
+                    <div><i class="jc-dot-left"></i><span>Still to print</span><strong>{{ left_qty|inr }}</strong></div>
+                </div>
+                <div class="jc-mini">
+                    <div><span>Planned</span><strong>{{ card.planned_qty|inr }}</strong></div>
+                    <div><span>Waste %</span><strong>{% if card.waste_pct is not None %}{{ card.waste_pct|floatformat:1 }}%{% else %}-{% endif %}</strong></div>
+                    <div><span>Output / hour</span><strong>{% if card.output_per_hour %}{{ card.output_per_hour|inr }}{% else %}-{% endif %}</strong></div>
+                    <div><span>Machine hours</span><strong>{{ card.hours|pct }}</strong></div>
+                </div>
+            </section>
+
+            <section class="cp-card">
+                <h3>Money</h3>
+                <div class="jc-money">
+                    <div><span>Total amount</span><strong>₹{{ card.total_amount|inr }}</strong></div>
+                    <div><span>Advance</span><strong class="cp-plus">₹{{ card.advance|inr }}</strong></div>
+                    <div><span>Balance</span><strong{% if card.balance > 0 %} class="late-text"{% endif %}>₹{{ card.balance|inr }}</strong></div>
+                </div>
+                {% if card.total_amount %}<div class="cp-limit-track"><i style="width: {{ paid_pct|floatformat:2 }}%"></i></div>
+                <p class="jc-note">{{ paid_pct|floatformat:0 }}% paid as advance</p>{% endif %}
+            </section>
+        </aside>
+
+        {# ---------- Right: details ---------- #}
+        <div class="cp-main">
+            <div class="cpx-facts">
+                <div class="cpx-fact f1">{% include 'erp/partials/icon.html' with name='file' %}<span>Card date</span><strong>{{ card.date|date:"d M Y" }}</strong></div>
+                <div class="cpx-fact f2">{% include 'erp/partials/icon.html' with name='clock' %}<span>Needed by</span><strong>{{ card.needed_by|date:"d M Y"|default:"Not set" }}</strong></div>
+                <div class="cpx-fact f3">{% include 'erp/partials/icon.html' with name='orders' %}<span>Copies</span><strong>{{ card.planned_qty|inr }}</strong></div>
+                <div class="cpx-fact f4">{% include 'erp/partials/icon.html' with name='box' %}<span>Plates / master</span><strong>{% if card.plates %}{{ card.plates }}{% if card.plate_type %} · {% endif %}{% endif %}{{ card.get_plate_type_display|default:"" }}{% if not card.plates and not card.plate_type %}Not set{% endif %}</strong></div>
+            </div>
+
+            <section class="cp-card cpx-all">
+                <div class="cp-card-head"><h3>{{ card.order_title|title }}</h3>{% if can_edit %}<a href="{% url 'erp:jobcard_edit' card.pk %}">Edit</a>{% endif %}</div>
+
+                <h4 class="cpx-group"><span>Customer and job</span></h4>
+                <div class="cpx-grid">
+                    <div class="cpx-item" style="--i: 0"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='customers' %}</span><div><small>Name / company</small><b><a href="{% url 'erp:customer_detail' card.customer_id %}">{{ card.customer.name }}</a></b></div></div>
+                    <div class="cpx-item{% if not card.contact_no %} empty{% endif %}" style="--i: 1"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='phone' %}</span><div><small>Contact no.</small><b>{% if card.contact_no %}{% include 'erp/partials/phone.html' with n=card.contact_no %}{% else %}<span class="cpx-muted">—</span>{% endif %}</b></div></div>
+                    <div class="cpx-item wide" style="--i: 2"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='orders' %}</span><div><small>Job name</small><b>{{ card.job }}</b></div></div>
+                    <div class="cpx-item{% if not card.job_order %} empty{% endif %}" style="--i: 3"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='list' %}</span><div><small>Job order</small><b>{% if card.job_order %}<a href="{% url 'erp:job_detail' card.job_order_id %}">{{ card.job_order.job_no }}</a>{% else %}<span class="cpx-muted">Not linked</span>{% endif %}</b></div></div>
+                    <div class="cpx-item" style="--i: 4"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='gear' %}</span><div><small>Machine</small><b>{{ card.machine }}</b></div></div>
+                    <div class="cpx-item" style="--i: 5"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='user' %}</span><div><small>Operator</small><b>{{ card.operator }}</b></div></div>
+                </div>
+
+                <h4 class="cpx-group"><span>Print details</span></h4>
+                <div class="cpx-grid">
+                    <div class="cpx-item{% if not card.colour %} empty{% endif %}" style="--i: 0"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><div><small>Colour</small><b>{{ card.colour|default:"—" }}</b></div></div>
+                    <div class="cpx-item{% if not card.size %} empty{% endif %}" style="--i: 1"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='expand' %}</span><div><small>Size</small><b>{{ card.size|default:"—" }}</b></div></div>
+                    <div class="cpx-item{% if not card.gsm %} empty{% endif %}" style="--i: 2"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><div><small>GSM</small><b>{{ card.gsm|default:"—" }}</b></div></div>
+                    <div class="cpx-item{% if not card.sheets %} empty{% endif %}" style="--i: 3"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='box' %}</span><div><small>No. of sheets</small><b>{{ card.sheets|default:"—" }}</b></div></div>
+                    <div class="cpx-item wide{% if not card.paper_details %} empty{% endif %}" style="--i: 4"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='list' %}</span><div><small>Paper details</small><b>{{ card.paper_details|default:"—"|linebreaksbr }}</b></div></div>
+                </div>
+
+                <h4 class="cpx-group"><span>Paper and plates</span></h4>
+                <div class="jc-ticks">
+                    {% for t in ticks %}
+                    <div class="jc-tick-row">
+                        <span>{{ t.label }}</span>
+                        <div>{% for label, on in t.options %}<em class="{% if on %}on{% endif %}">{% if on %}✓ {% endif %}{{ label }}</em>{% endfor %}</div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                {% if copies or card.binding_set %}
+                <h4 class="cpx-group"><span>Copies and binding</span></h4>
+                <div class="cpx-grid">
+                    {% for label, value in copies %}<div class="cpx-item" style="--i: {{ forloop.counter0 }}"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><div><small>{{ label }}</small><b>{{ value }}</b></div></div>{% endfor %}
+                    {% if card.binding_set %}<div class="cpx-item"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='list' %}</span><div><small>Set</small><b>{{ card.binding_set }}</b></div></div>{% endif %}
+                </div>
+                {% endif %}
+
+                {% if card.notes %}
+                <h4 class="cpx-group"><span>Remarks</span></h4>
+                <p class="jc-remarks">{{ card.notes|linebreaksbr }}</p>
+                {% endif %}
+            </section>
+
+            {% if outside %}
+            <section class="cp-card">
+                <div class="cp-card-head"><h3>Outside work for this job</h3><a href="{% url 'erp:outsource_list' %}?job={{ card.job_order_id }}">Open</a></div>
+                <ol class="cp-timeline">
+                    {% for w in outside %}
+                    <li class="cp-ev cp-ev-{% if w.status == 'sent' %}card{% else %}pay{% endif %}" style="--i: {{ forloop.counter0 }}">
+                        <i class="cp-ev-dot">{% include 'erp/partials/icon.html' with name='arrow' %}</i>
+                        <div class="cp-ev-body"><a href="{% url 'erp:outsource_edit' w.pk %}"><strong>{{ w.work_type.name }} · {{ w.vendor.name }}</strong></a><span>{{ w.out_no }} · {{ w.qty|inr }} {{ w.get_unit_display|lower }}</span></div>
+                        <div class="cp-ev-side"><span class="badge st-{{ w.status }}">{{ w.get_status_display }}</span><time{% if w.late %} class="late-text"{% endif %}>{% if w.received_date %}back {{ w.received_date|date:"d M" }}{% elif w.expected_date %}expected {{ w.expected_date|date:"d M" }}{% else %}sent {{ w.date|date:"d M" }}{% endif %}</time></div>
+                    </li>
+                    {% endfor %}
+                </ol>
+            </section>
+            {% endif %}
+
+            {% if siblings %}
+            <section class="cp-card">
+                <div class="cp-card-head"><h3>Other job cards for {{ card.job_order.job_no }}</h3></div>
+                <ol class="cp-timeline">
+                    {% for k in siblings %}
+                    <li class="cp-ev cp-ev-job" style="--i: {{ forloop.counter0 }}">
+                        <i class="cp-ev-dot">{% include 'erp/partials/icon.html' with name='printer' %}</i>
+                        <div class="cp-ev-body"><a href="{% url 'erp:jobcard_detail' k.pk %}"><strong>{{ k.card_no }}</strong></a><span>{{ k.machine }} · {{ k.planned_qty|inr }} copies</span></div>
+                        <div class="cp-ev-side"><span class="badge st-{{ k.status }}">{{ k.get_status_display }}</span><time>{{ k.date|date:"d M Y" }}</time></div>
+                    </li>
+                    {% endfor %}
+                </ol>
+            </section>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Material issue form{% endblock %}
+{% block heading %}Material issue form{% endblock %}
+{% block subheading %}Pick the job card(s), type what you give for each row. More than the balance = excess issued{% endblock %}
+
+{% block content %}
+<form method="post" class="mi-sheet" id="issueForm" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="cards" value="{{ card_ids }}">
+    <section class="panel mi-head">
+        <div class="mi-top">
+            <div class="mr-ro"><span>Issue no.</span><b class="mi-no">Given on save</b></div>
+            <div class="mr-ro"><span>Date &amp; time</span><b>{{ now|date:"d-m-Y H:i" }}</b></div>
+            <div class="mr-ro"><span>Issued by</span><b>{{ request.user.get_full_name|default:request.user.username }}</b></div>
+            <a href="{% url 'erp:issue_desk' %}" class="btn btn-ghost btn-sm mi-back">Back to list</a>
+        </div>
+        <div class="mi-pick">
+            <label for="miAdd">Select job card no.</label>
+            <select id="miAdd" data-add-card data-base="{% url 'erp:material_issue_create' %}" data-cards="{{ card_ids }}">
+                <option value="">-- Select job card no. --</option>
+                {% for c in options %}<option value="{{ c.pk }}">{{ c.card_no }} · {{ c.customer.name }} · {{ c.job }}</option>{% endfor %}
+            </select>
+        </div>
+        {% if cards %}<div class="mi-chips">{% for c in cards %}<span class="mi-card">{{ c.card_no }} <small>— {{ c.customer.name }}</small><a href="#" data-drop-card="{{ c.pk }}" aria-label="Remove {{ c.card_no }}">✕</a></span>{% endfor %}</div>{% endif %}
+    </section>
+
+    {% if cards %}
+    <section class="panel mi-body">
+        <div class="mi-bar"><h3 class="jc-title">Issue detail — selected job card(s)</h3><span class="muted small">Stock is checked on save</span></div>
+        <div class="table-wrap">
+        <table class="table mi-table">
+            <thead><tr><th>Job card no.</th><th>Job name</th><th>Material</th><th>Size</th><th class="num">GSM</th><th class="num">Job qty</th><th class="num">Total req</th><th class="num">Already issued</th><th class="num">Requirement</th><th class="num">In stock</th><th class="num mi-in">Issue qty</th><th class="num">Requirement issue</th><th class="num">Excess issued</th></tr></thead>
+            <tbody>
+            {% for m in rows %}
+                <tr class="{% if m.error %}has-error{% endif %}{% if m.balance == 0 %} mi-done{% endif %}" data-bal="{{ m.balance }}">
+                    <td><a href="{% url 'erp:requirement_entry' m.card_id %}">{{ m.card.card_no }}</a></td>
+                    <td>{{ m.card.job }}</td>
+                    <td>{{ m.item.description }} <span class="muted small">({{ m.item.unit }})</span></td>
+                    <td class="nowrap">{{ m.item.size|default:m.card.size|default:"-" }}</td>
+                    <td class="num">{% if m.item.gsm %}{{ m.item.gsm }}{% else %}{{ m.card.gsm|default:"-" }}{% endif %}</td>
+                    <td class="num">{{ m.card.planned_qty|inr }}</td>
+                    <td class="num">{{ m.qty|floatformat:"-2" }}</td>
+                    <td class="num muted">{{ m.issued_qty|floatformat:"-2" }}</td>
+                    <td class="num mi-req">{{ m.balance|floatformat:"-2" }}</td>
+                    <td class="num{% if m.in_stock is not None and m.in_stock < m.balance %} late-text{% endif %}">{% if m.in_stock is None %}-{% else %}{{ m.in_stock|floatformat:"-2" }}{% endif %}</td>
+                    <td class="num mi-in"><input type="number" name="qty_{{ m.pk }}" value="{{ m.typed }}" min="0" step="any" placeholder="{% if m.balance %}{{ m.balance|floatformat:'-2' }}{% else %}0{% endif %}" aria-label="Issue qty for {{ m.item.description }}" data-issue-qty>
+                        <button type="button" class="mi-fill" data-fill-bal title="Issue the full requirement">Full</button>
+                        {% if m.error %}<small class="error">{{ m.error }}</small>{% endif %}</td>
+                    <td class="num" data-out="req">0</td>
+                    <td class="num" data-out="excess">0</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+            <tfoot><tr><th colspan="6" class="num">Sub total</th><th class="num">{{ totals.req|floatformat:"-2" }}</th><th class="num">{{ totals.issued|floatformat:"-2" }}</th><th class="num">{{ totals.balance|floatformat:"-2" }}</th><th></th><th class="num" data-sum="in">0</th><th class="num" data-sum="req">0</th><th class="num" data-sum="excess">0</th></tr></tfoot>
+        </table>
+        </div>
+    </section>
+
+    <div class="mr-bottom">
+        <section class="panel mr-sum">
+            <h3 class="jc-title">Material — requirement summary</h3>
+            <table class="table">
+                <thead><tr><th>Material</th><th class="num">Requirement</th></tr></thead>
+                <tbody>{% for name, unit, qty in summary %}<tr><td>{{ name }}</td><td class="num">{{ qty|floatformat:"-2" }} {{ unit }}</td></tr>{% endfor %}</tbody>
+                <tfoot><tr><th>Grand total</th><th class="num">{{ totals.balance|floatformat:"-2" }}</th></tr></tfoot>
+            </table>
+        </section>
+        <div class="mi-submit">
+            <input type="text" name="note" maxlength="200" placeholder="Note (optional)" aria-label="Note" value="{{ request.POST.note|default:'' }}">
+            <div class="mr-total">TOTAL ISSUE <b data-sum="in2">0.00</b></div>
+            <button type="submit" class="btn btn-accent">Create issue</button>
+        </div>
+    </div>
+    {% else %}
+    <section class="panel"><p class="empty panel-body">Select a job card above. Only job cards with a material requirement are listed (<a href="{% url 'erp:requirement_list' %}">enter one</a>).</p></section>
+    {% endif %}
+</form>
+{% endblock %}

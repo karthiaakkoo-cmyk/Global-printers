@@ -1,0 +1,66 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if bill %}{{ bill.supplier.name }} · {{ bill.status }}{% else %}One row per bill line. A bill with 3 items = 3 rows with the same bill no.{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" id="billForm" novalidate>
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        {% if po %}<input type="hidden" name="po" value="{{ po.pk }}">
+        <div class="msg msg-info">Goods of purchase order <strong>{{ po.po_no }}</strong> came. Type the supplier's bill no. and check the qty, then save: the stock goes up and {{ po.po_no }} becomes Received.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <h3 class="group-title">Bill</h3>
+        <div class="form-grid">
+            {% include 'erp/partials/field.html' with field=form.bill_no %}
+            {% include 'erp/partials/field.html' with field=form.date %}
+            <div class="field-with-link span-2">
+                {% include 'erp/partials/field.html' with field=form.supplier %}
+                {% if header_rights.m_suppliers != 'none' %}<a href="{% url 'erp:master_create' 'suppliers' %}" class="small">+ New vendor</a>{% endif %}
+            </div>
+        </div>
+
+        <h3 class="group-title">What you bought</h3>
+        <div class="form-grid">
+            <div class="field-with-link span-2">
+                {% include 'erp/partials/field.html' with field=form.item %}
+                {% if header_rights.m_stock_items != 'none' %}<a href="{% url 'erp:master_create' 'stock-items' %}" class="small">+ New item</a>{% endif %}
+            </div>
+            {% include 'erp/partials/field.html' with field=form.qty %}
+            {% include 'erp/partials/field.html' with field=form.unit %}
+            {% include 'erp/partials/field.html' with field=form.rate %}
+            {% include 'erp/partials/field.html' with field=form.gst_percent %}
+        </div>
+        <datalist id="unitNames">{% for u in units %}<option value="{{ u }}">{% endfor %}</datalist>
+
+        <h3 class="group-title">Payment</h3>
+        <div class="form-grid">
+            <div class="field-with-link">
+                {% include 'erp/partials/field.html' with field=form.paid %}
+                <button type="button" class="btn btn-ghost btn-sm" id="paidInFull">Paid in full</button>
+            </div>
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+
+        <div class="bill-sums" aria-live="polite">
+            <span>Amount <strong id="sumAmount">₹{{ bill.amount|inr|default:"0" }}</strong></span>
+            <span>Bill total (with GST) <strong id="sumTotal">₹{{ bill.total|inr|default:"0" }}</strong></span>
+            <span>Balance <strong id="sumBalance">₹{{ bill.balance|inr|default:"0" }}</strong></span>
+            <span>Pay by <strong id="sumPayBy">{{ bill.pay_by|date:"d-M-Y"|default:"-" }}</strong></span>
+        </div>
+        {{ credit_days|json_script:"creditDays" }}
+        {{ item_info|json_script:"itemInfo" }}
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save bill</button>
+            {% if not bill %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add next line</button>{% endif %}
+            <a href="{% url 'erp:purchase_list' %}" class="btn btn-ghost">Cancel</a>
+            {% if bill %}<a href="{% url 'erp:purchase_delete' bill.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

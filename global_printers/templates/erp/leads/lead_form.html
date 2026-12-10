@@ -1,0 +1,116 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if lead %}{{ lead.source.name }} · {{ lead.get_stage_display }}{% else %}One row per enquiry. Pick source, what they want and the next follow-up date. Change the stage on the Leads list{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" id="leadForm" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='info' %}</span>Basic information</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% include 'erp/partials/select_add.html' with field=form.source kind='lead-sources' %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='card' %}</span>Contact details</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.name %}
+            {% include 'erp/partials/field.html' with field=form.company %}
+            {% include 'erp/partials/field.html' with field=form.phone %}
+            {% include 'erp/partials/field.html' with field=form.email %}
+            {% include 'erp/partials/select_add.html' with field=form.position kind='positions' %}
+            {% include 'erp/partials/select_add.html' with field=form.business_category kind='business-categories' %}
+            {% include 'erp/partials/select_add.html' with field=form.industry kind='industry-sectors' %}
+        </div>
+        <datalist id="customerNames">{% for n in customer_names %}<option value="{{ n }}">{% endfor %}</datalist>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='phone' %}</span>Secondary contacts</h3>
+        {% include 'erp/leads/multi_rows.html' with fs=contacts a='name' b='phone' a_ph='Name' b_ph='Phone number' b_type='tel' %}
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='mail' %}</span>Secondary emails</h3>
+        {% include 'erp/leads/multi_rows.html' with fs=emails a='name' b='email' a_ph='Name' b_ph='Email' b_type='email' %}
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='pin' %}</span>Address details</h3>
+        {% include 'erp/partials/field.html' with field=form.address %}
+        <div class="form-grid four">
+            {% include 'erp/partials/select_add.html' with field=form.country kind='countries' %}
+            {% include 'erp/partials/select_add.html' with field=form.state kind='states' %}
+            {% include 'erp/partials/select_add.html' with field=form.district kind='districts' %}
+            {% include 'erp/partials/select_add.html' with field=form.region kind='regions' %}
+            {% include 'erp/partials/select_add.html' with field=form.city kind='cities' %}
+            {% include 'erp/partials/field.html' with field=form.zip_code %}
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='list' %}</span>Other details</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.gstin %}
+            <div class="span-3">{% include 'erp/partials/field.html' with field=form.description %}</div>
+        </div>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span>Enquiry and follow-up</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/select_add.html' with field=form.wants kind='lead-products' %}
+            {% include 'erp/partials/field.html' with field=form.expected_value %}
+            {% include 'erp/partials/select_add.html' with field=form.handled_by kind='team' %}
+            {% include 'erp/partials/field.html' with field=form.next_follow_up %}
+            <div class="span-3">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save lead</button>
+            {% if not lead %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:lead_list' %}" class="btn btn-ghost">Cancel</a>
+            {% if lead %}<a href="{% url 'erp:lead_delete' lead.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+    {% include 'erp/partials/quick_add_dialog.html' %}
+
+    {% if lead and lead.stage == 'won' %}
+    <form method="post" action="{% url 'erp:lead_to_job' lead.pk %}" class="panel-body lead-won">
+        {% csrf_token %}
+        <span>Won! {% if customer %}<a href="{% url 'erp:customer_edit' customer.pk %}"><strong>{{ customer.name }}</strong></a> is in your customer list.{% else %}The customer is added to your customer list.{% endif %} Turn it into work: the job order form opens filled in.</span>
+        <button type="submit" class="btn btn-primary btn-sm">Make job order</button>
+    </form>
+    {% endif %}
+</section>
+
+{% if lead %}
+<section class="panel">
+    <h2 class="panel-title">Repeat customer <small>(earlier enquiries with this name)</small></h2>
+    <div class="panel-body">
+        {% if customer %}<p><a href="{% url 'erp:customer_edit' customer.pk %}"><strong>{{ customer.name }}</strong></a> is in your customer list with {{ customer_jobs }} job order{{ customer_jobs|pluralize }}. <a href="{% url 'erp:job_list' %}?q={{ customer.name|urlencode }}">See jobs</a>.</p>{% endif %}
+        {% if history %}
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Date</th><th>Name</th><th>Wants</th><th class="num">Expected value ₹</th><th>Stage</th></tr></thead>
+                <tbody>
+                {% for h in history %}
+                    <tr><td>{{ h.date|date:"d-M-Y" }}</td><td><a href="{% url 'erp:lead_edit' h.pk %}">{{ h.name }}</a></td><td>{{ h.wants.name|default:"-" }}</td><td class="num">{{ h.expected_value|inr }}</td><td><span class="badge st-{{ h.stage }}">{{ h.get_stage_display }}</span></td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif not customer %}<p class="muted">First enquiry from this name.</p>{% endif %}
+    </div>
+</section>
+{% endif %}
+{% endblock %}

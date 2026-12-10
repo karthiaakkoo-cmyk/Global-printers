@@ -1,0 +1,12 @@
+{# One small pop-up used by every "+" next to a dropdown (see partials/select_add.html and erp.js "Quick add"). #}
+<dialog class="quick-add" id="quickAdd" aria-labelledby="quickAddTitle">
+    <form method="dialog" class="quick-add-body">
+        <h3 id="quickAddTitle">Add new</h3>
+        <input type="text" id="quickAddName" placeholder="Type the name" autocomplete="off" maxlength="80">
+        <small class="error" id="quickAddError" hidden></small>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent btn-sm" value="save">Add</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-quick-close>Cancel</button>
+        </div>
+    </form>
+</dialog>

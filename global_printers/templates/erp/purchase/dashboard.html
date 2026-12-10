@@ -1,0 +1,149 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Purchase Dashboard{% endblock %}
+{% block heading %}Purchase Dashboard{% endblock %}
+{% block subheading %}Buying by month and who to pay first · as on {{ s.today|date:"d-M-Y" }}{% endblock %}
+
+{% block content %}
+<div class="dash">
+
+<div class="kpis kpis-6">
+    <a href="{% url 'erp:purchase_list' %}?month={{ s.today|date:'Y-m' }}" class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='cart' %}</span><span class="kpi-label">Bought this month</span><span class="kpi-value">₹{{ s.bought_this_month|inr }}</span><span class="kpi-note">with GST</span></a>
+    <a href="{% url 'erp:supplier_ledger' %}" class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span><span class="kpi-label">To pay (all)</span><span class="kpi-value">₹{{ s.to_pay|inr }}</span><span class="kpi-note">all suppliers</span></a>
+    <a href="{% url 'erp:purchase_list' %}?status=pay_now" class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">Pay now</span><span class="kpi-value">₹{{ s.pay_now|inr }}</span><span class="kpi-note">past the credit days</span></a>
+    <a href="{% url 'erp:purchase_list' %}?status=open" class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Bills open</span><span class="kpi-value">{{ s.bills_open }}</span><span class="kpi-note">not fully paid</span></a>
+    <div class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">GST paid on buying</span><span class="kpi-value">₹{{ s.gst_this_month|inr }}</span><span class="kpi-note">this month · check with your CA</span></div>
+    <a href="{% url 'erp:supplier_ledger' %}" class="kpi kpi-orange"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='customers' %}</span><span class="kpi-label">Suppliers used</span><span class="kpi-value">{{ s.suppliers_used }}</span><span class="kpi-note">with at least one bill</span></a>
+</div>
+
+<div class="grid-2 dash-grid">
+    <section class="panel anim">
+        <h2 class="panel-title">Last 6 months</h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Bought ₹</th><th class="num">Still unpaid ₹</th></tr></thead>
+                <tbody>
+                {% for r in months %}
+                    <tr><td><a href="{% url 'erp:purchase_list' %}?month={{ r.month|date:'Y-m' }}"><strong>{{ r.month|date:"M y" }}</strong></a></td><td class="num">{{ r.bought|inr }}</td><td class="num">{{ r.unpaid|inr }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">{{ month_totals.bought|inr }}</td><td class="num">{{ month_totals.unpaid|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Buying by month</h2>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-orders"></i>Bought ₹</span>
+                <span><i class="swatch s-waste"></i>Still unpaid ₹</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Bought and still unpaid for the last 6 months. Same numbers as the Last 6 months table.">
+                <div class="bar-axis">{% for v in axis %}<span>₹{{ v|inr }}</span>{% endfor %}<span>₹0</span></div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in months %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-orders" style="height: {{ r.bought_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · bought ₹{{ r.bought|inr }}"></div>
+                            <div class="bar s-waste s-received" style="height: {{ r.unpaid_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · unpaid ₹{{ r.unpaid|inr }}"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M y" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Balance by supplier</h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Supplier</th><th class="num">Balance ₹</th><th class="num">Pay now ₹</th></tr></thead>
+                <tbody>
+                {% for r in ledger.rows %}
+                    <tr><td><a href="{% url 'erp:purchase_list' %}?supplier={{ r.supplier.pk }}"><strong>{{ r.supplier.name }}</strong></a></td><td class="num">{{ r.balance|inr }}</td><td class="num">{% if r.pay_now > 0 %}<strong class="danger-text">{{ r.pay_now|inr }}</strong>{% else %}0{% endif %}</td></tr>
+                {% empty %}
+                    <tr><td colspan="3" class="empty">No suppliers yet.</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">{{ ledger.totals.balance|inr }}</td><td class="num">{{ ledger.totals.pay_now|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Who you owe</h2>
+        <div class="panel-body hbars hbars-wide">
+            {% for r in owe %}
+            <a class="hbar-row" href="{% url 'erp:purchase_list' %}?supplier={{ r.supplier.pk }}&amp;status=open" style="--i: {{ forloop.counter0 }}">
+                <span class="hbar-label"><strong>{{ r.supplier.name }}</strong></span>
+                <div class="hbar-track"><div class="hbar hbar-owe" style="width: {{ r.owe_pct|floatformat:2 }}%" data-tip="{{ r.supplier.name }} · ₹{{ r.balance|inr }}" tabindex="0"></div></div>
+                <span class="hbar-value"><strong>₹{{ r.balance|inr }}</strong>{% if r.pay_now > 0 %}<small class="danger-text">₹{{ r.pay_now|inr }} pay now</small>{% endif %}</span>
+            </a>
+            {% empty %}
+            <p class="muted">You owe nobody. Every bill is paid.</p>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Financial year <small>{{ fy_start|date:"M Y" }} to {{ fy_end|date:"M Y" }}</small></h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Bought ₹</th><th class="num">Still unpaid ₹</th></tr></thead>
+                <tbody>
+                {% for r in fy_rows %}
+                    <tr><td><strong>{{ r.month|date:"M y" }}</strong></td><td class="num">{{ r.bought|inr }}</td><td class="num">{{ r.unpaid|inr }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>FY TOTAL</td><td class="num">{{ fy_totals.bought|inr }}</td><td class="num">{{ fy_totals.unpaid|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel anim">
+        <h2 class="panel-title">Financial year by month</h2>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-orders"></i>Bought ₹</span>
+                <span><i class="swatch s-waste"></i>Still unpaid ₹</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Bought and still unpaid for each month of the financial year. Same numbers as the table.">
+                <div class="bar-axis">{% for v in fy_axis %}<span>₹{{ v|inr }}</span>{% endfor %}<span>₹0</span></div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in fy_rows %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-orders" style="height: {{ r.bought_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · bought ₹{{ r.bought|inr }}"></div>
+                            <div class="bar s-waste s-received" style="height: {{ r.unpaid_pct|floatformat:2 }}%" tabindex="0" data-tip="{{ r.month|date:'M y' }} · unpaid ₹{{ r.unpaid|inr }}"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<section class="panel anim">
+    <h2 class="panel-title">What the numbers say</h2>
+    <ul class="insights">
+        <li style="--i: 0"><span class="ins-ico ins-orange">{% include 'erp/partials/icon.html' with name='clock' %}</span><span>{% if s.pay_now_bills %}Bills worth <a href="{% url 'erp:purchase_list' %}?status=pay_now"><strong>₹{{ s.pay_now|inr }}</strong></a> are past their credit days. Pay these first to keep your rates.{% else %}No bill is past its credit days. Good.{% endif %}</span></li>
+        {% if s.due_soon_bills %}
+        <li style="--i: 1"><span class="ins-ico ins-sky">{% include 'erp/partials/icon.html' with name='alert' %}</span><span>₹{{ s.due_soon|inr }} ({{ s.due_soon_bills }} bill{{ s.due_soon_bills|pluralize }}) fall{{ s.due_soon_bills|pluralize:"s," }} due in the next 7 days. <a href="{% url 'erp:purchase_list' %}?status=not_due">Plan the cash</a>.</span></li>
+        {% endif %}
+        {% with top=owe|first %}{% if top %}
+        <li style="--i: 2"><span class="ins-ico ins-violet">{% include 'erp/partials/icon.html' with name='wallet' %}</span><span>You owe <strong>{{ top.supplier.name }}</strong> the most: ₹{{ top.balance|inr }}.</span></li>
+        {% endif %}{% endwith %}
+        <li style="--i: 3"><span class="ins-ico ins-green">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span>Type the paid amount the day you pay. The balance and the status change on their own.</span></li>
+    </ul>
+</section>
+
+</div>
+{% endblock %}

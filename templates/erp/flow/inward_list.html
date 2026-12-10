@@ -1,0 +1,81 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Customer inward{% endblock %}
+{% block heading %}Customer inward{% endblock %}
+{% block subheading %}Without material jobs: inward entry → map to the job card → approve → Designing{% endblock %}
+
+{% block content %}
+{% include 'erp/partials/summary_cards.html' %}
+
+{% if waiting_cards %}
+<section class="panel flow-wait">
+    <div class="panel-head"><h2 class="panel-title">Job cards waiting for customer material</h2></div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Card no.</th><th>Date</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>Needed by</th><th></th></tr></thead>
+            <tbody>
+            {% for c in waiting_cards %}
+                <tr>
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
+                    <td>{{ c.customer.name }}</td>
+                    <td>{{ c.job }}</td>
+                    <td class="num">{{ c.planned_qty|inr }}</td>
+                    <td class="nowrap">{{ c.needed_by|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="nowrap">{% if can_edit %}<a href="{% url 'erp:inward_create' %}?card={{ c.pk }}" class="btn btn-accent btn-sm">+ Inward</a>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Inward entries</h2>
+        {% if can_edit %}<a href="{% url 'erp:inward_create' %}" class="btn btn-accent btn-sm">+ New inward</a>{% endif %}
+    </div>
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Search inward no., customer, material, card no..." aria-label="Search">
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            {% for code, label in statuses %}<option value="{{ code }}" {% if code == f.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:inward_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Inward no.</th><th>Date</th><th>Customer</th><th>Material</th><th class="num">Qty</th><th>Job card</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            {% for i in page %}
+                <tr>
+                    <td>{% if can_edit %}<a href="{% url 'erp:inward_edit' i.pk %}"><strong>{{ i.inward_no }}</strong></a>{% else %}<strong>{{ i.inward_no }}</strong>{% endif %}</td>
+                    <td class="nowrap">{{ i.date|date:"d-M-Y" }}</td>
+                    <td>{{ i.customer.name }}</td>
+                    <td>{{ i.material }}{% if i.note %}<div class="muted small keep">{{ i.note }}</div>{% endif %}</td>
+                    <td class="num nowrap">{{ i.qty|floatformat:"-3" }} {{ i.unit }}</td>
+                    <td>{% if i.card %}<a href="{% url 'erp:jobcard_detail' i.card_id %}">{{ i.card.card_no }}</a> <span class="muted small">{{ i.card.job }}</span>{% else %}<span class="badge st-none">Not mapped</span>{% endif %}</td>
+                    <td><span class="badge {% if i.status == 'approved' %}st-active{% else %}st-repair{% endif %}">{{ i.get_status_display }}</span></td>
+                    <td class="nowrap">
+                        {% if can_edit %}
+                        <form method="post" action="{% url 'erp:inward_approve' i.pk %}" class="inline-form">
+                            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            {% if i.status == 'pending' %}
+                                {% if i.card %}<button type="submit" class="btn btn-accent btn-sm">Approve</button>{% else %}<a href="{% url 'erp:inward_edit' i.pk %}" class="btn btn-ghost btn-sm">Map to card</a>{% endif %}
+                            {% else %}<button type="submit" name="action" value="undo" class="btn btn-ghost btn-sm">Undo</button>{% endif %}
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8" class="empty">No inward entries{% if f.q or f.status %} for this search{% endif %}.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

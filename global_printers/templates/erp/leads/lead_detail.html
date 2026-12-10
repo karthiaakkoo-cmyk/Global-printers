@@ -1,0 +1,193 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ lead.name }}{% endblock %}
+{% block heading %}Enquiry{% endblock %}
+{% block subheading %}{{ lead.name }}{% if lead.company %} · {{ lead.company }}{% endif %} · {{ lead.date|date:"d M Y" }}{% endblock %}
+
+{% block content %}
+<div class="cp jc ld">
+
+    {# ---------- Cover ---------- #}
+    <section class="cp-cover {% if lead.stage == 'won' %}jc-done{% elif lead.stage == 'lost' %}jc-on_hold{% endif %}">
+        <div class="cp-cover-art" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="cp-cover-row">
+            <span class="cp-avatar" aria-hidden="true">{{ initials }}</span>
+            <div class="cp-who">
+                <h2>{{ lead.name }}{% if lead.company and lead.company != lead.name %} <span class="jc-job">{{ lead.company }}</span>{% endif %}</h2>
+                <p>
+                    <span class="cp-chip"><b class="jc-dot"></b>{{ lead.get_stage_display }}</span>
+                    <span class="cp-chip">{% include 'erp/partials/icon.html' with name='trend' %}{{ lead.source }}</span>
+                    {% if lead.wants %}<span class="cp-chip">{% include 'erp/partials/icon.html' with name='box' %}{{ lead.wants }}</span>{% endif %}
+                    {% if lead.handled_by %}<span class="cp-chip">{% include 'erp/partials/icon.html' with name='user' %}{{ lead.handled_by }}</span>{% endif %}
+                    {% if lead.customer %}<span class="cp-chip">{% include 'erp/partials/icon.html' with name='customers' %}Customer {{ lead.customer.code }}</span>{% endif %}
+                </p>
+            </div>
+            <div class="cp-actions">
+                {% if can_edit %}<a href="{% url 'erp:lead_edit' lead.pk %}" class="btn btn-accent btn-sm">Edit</a>{% endif %}
+                {% if lead.phone and show_phones %}<a href="tel:{{ lead.phone|cut:' ' }}" class="btn btn-ghost btn-sm">Call</a>{% endif %}
+                {% if lead.customer %}<a href="{% url 'erp:customer_detail' lead.customer_id %}" class="btn btn-ghost btn-sm">Customer profile</a>{% endif %}
+                {% if lead.stage == 'won' and can_edit %}
+                <form method="post" action="{% url 'erp:lead_to_job' lead.pk %}" class="ld-inline">{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm">+ Job order</button></form>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    {# ---------- Stage ---------- #}
+    <section class="jc-steps ld-steps">
+        <div class="jc-steps-line"><i style="width: {{ step_pct }}%"></i></div>
+        {% for s in steps %}
+        <div class="jc-step{% if s.on %} on{% endif %}{% if s.now %} now{% endif %}{% if s.now and lead.stage == 'lost' %} hold{% endif %}" style="--i: {{ forloop.counter0 }}">
+            <span>{% if s.on %}✓{% else %}{{ forloop.counter }}{% endif %}</span><b>{{ s.label }}</b>
+        </div>
+        {% endfor %}
+    </section>
+
+    {# ---------- Quick contact ---------- #}
+    <section class="ld-quick">
+        <span class="ld-quick-who">{% include 'erp/partials/icon.html' with name='phone' %}<b>{% if lead.phone %}{{ lead.phone|phone }}{% else %}No phone{% endif %}</b>{% if lead.email %}<em>{{ lead.email }}</em>{% endif %}</span>
+        <div class="ld-quick-btns">
+            {% if lead.phone and show_phones %}
+            <a class="ld-q ld-q-call" href="tel:{{ lead.phone|cut:' ' }}">{% include 'erp/partials/icon.html' with name='phone' %}Call</a>
+            <a class="ld-q ld-q-wa" href="https://wa.me/{{ whatsapp }}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.6 0-3.1-.4-4.4-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.2-1.2-.2-.2-.5-.3z"/></svg>WhatsApp</a>
+            <button type="button" class="ld-q" data-copy="{{ lead.phone }}">{% include 'erp/partials/icon.html' with name='file' %}<span>Copy number</span></button>
+            {% endif %}
+            {% if lead.email %}<a class="ld-q" href="mailto:{{ lead.email }}">{% include 'erp/partials/icon.html' with name='mail' %}Email</a>{% endif %}
+        </div>
+    </section>
+
+    <div class="cp-body">
+        {# ---------- Left: value and follow-up ---------- #}
+        <aside class="cp-side">
+            <section class="cp-card ld-value">
+                <h3>Expected value</h3>
+                <strong data-countup>₹{{ lead.expected_value|inr }}</strong>
+                <span>{% if lead.stage == 'won' %}won{% elif lead.stage == 'lost' %}lost{% else %}if this enquiry is won{% endif %}</span>
+            </section>
+
+            <section class="cp-card ld-follow ld-fu-{{ follow_code }}">
+                <h3>Next call</h3>
+                {% if lead.is_open and lead.next_follow_up %}
+                <div class="ld-cal">
+                    <span>{{ lead.next_follow_up|date:"M" }}</span>
+                    <strong>{{ lead.next_follow_up|date:"d" }}</strong>
+                    <em>{{ lead.next_follow_up|date:"D" }}</em>
+                </div>
+                <p class="ld-fu-text">{% if days_to_call < 0 %}{{ days_to_call|stringformat:"d"|cut:"-" }} day{{ days_to_call|pluralize }} late: call now{% elif days_to_call == 0 %}Call today{% else %}In {{ days_to_call }} day{{ days_to_call|pluralize }}{% endif %}</p>
+                {% else %}
+                <p class="ld-fu-text">{{ follow }}</p>
+                {% endif %}
+                <div class="jc-mini">
+                    <div><span>Enquiry date</span><strong>{{ lead.date|date:"d M Y" }}</strong></div>
+                    <div><span>{% if lead.is_open %}Days open{% else %}Age{% endif %}</span><strong>{% if lead.is_open %}{{ days_open }}{% else %}{{ age }}{% endif %} days</strong></div>
+                </div>
+            </section>
+
+            {% if lead.note or lead.description %}
+            <section class="cp-card">
+                <h3>Notes</h3>
+                {% if lead.note %}<p class="jc-remarks">{{ lead.note }}</p>{% endif %}
+                {% if lead.description %}<p class="ld-desc">{{ lead.description|linebreaksbr }}</p>{% endif %}
+            </section>
+            {% endif %}
+        </aside>
+
+        {# ---------- Right ---------- #}
+        <div class="cp-main">
+            <div class="cpx-facts">
+                <div class="cpx-fact f1">{% include 'erp/partials/icon.html' with name='trend' %}<span>Came from</span><strong>{{ lead.source }}</strong></div>
+                <div class="cpx-fact f2">{% include 'erp/partials/icon.html' with name='box' %}<span>Wants</span><strong>{{ lead.wants|default:"Not set" }}</strong></div>
+                <div class="cpx-fact f3">{% include 'erp/partials/icon.html' with name='user' %}<span>Handled by</span><strong>{{ lead.handled_by|default:"Nobody yet" }}</strong></div>
+                <div class="cpx-fact f4">{% include 'erp/partials/icon.html' with name='pin' %}<span>City</span><strong>{{ lead.city|default:"Not set" }}</strong></div>
+            </div>
+
+            <div class="ld-two">
+                <section class="cp-card ld-odds">
+                    <div class="cp-card-head"><h3>Win chances</h3><span>from closed enquiries</span></div>
+                    <div class="ld-bars">
+                        <div class="ld-bar"><span>{{ lead.source }} leads</span><div class="ld-track"><i style="width: {{ insight.source.pct }}%"></i></div><b>{{ insight.source.pct }}%</b><small>{{ insight.source.won }} won of {{ insight.source.closed }}</small></div>
+                        {% if insight.handler %}<div class="ld-bar"><span>{{ lead.handled_by }}</span><div class="ld-track"><i class="h" style="width: {{ insight.handler.pct }}%"></i></div><b>{{ insight.handler.pct }}%</b><small>{{ insight.handler.won }} won of {{ insight.handler.closed }}</small></div>{% endif %}
+                        <div class="ld-bar"><span>All enquiries</span><div class="ld-track"><i class="a" style="width: {{ insight.overall.pct }}%"></i></div><b>{{ insight.overall.pct }}%</b><small>{{ insight.overall.won }} won of {{ insight.overall.closed }}</small></div>
+                    </div>
+                    <div class="ld-odds-foot">
+                        <div><span>Average won value</span><strong>{% if insight.avg_won %}₹{{ insight.avg_won|inr }}{% else %}-{% endif %}</strong></div>
+                        <div><span>This enquiry</span><strong>{% if insight.vs_avg %}{{ insight.vs_avg }}% of average{% else %}-{% endif %}</strong></div>
+                        <div><span>Days to win (avg)</span><strong>{{ insight.days_to_win|default:"-" }}{% if insight.days_to_win %} days{% endif %}</strong></div>
+                    </div>
+                </section>
+
+                <section class="cp-card">
+                    <div class="cp-card-head"><h3>Timeline</h3><span>this enquiry</span></div>
+                    <ol class="cp-timeline ld-timeline">
+                        {% for e in timeline %}
+                        <li class="cp-ev cp-ev-{{ e.kind }}{% if e.future %} ld-future{% endif %}" style="--i: {{ forloop.counter0 }}">
+                            <i class="cp-ev-dot">{% include 'erp/partials/icon.html' with name=e.icon %}</i>
+                            <div class="cp-ev-body">{% if e.url %}<a href="{{ e.url }}"><strong>{{ e.title }}</strong></a>{% else %}<strong>{{ e.title }}</strong>{% endif %}<span>{{ e.text }}</span></div>
+                            <div class="cp-ev-side"><time>{{ e.date|date:"d M Y" }}</time></div>
+                        </li>
+                        {% endfor %}
+                    </ol>
+                </section>
+            </div>
+
+            <section class="cp-card cpx-all">
+                <div class="cp-card-head"><h3>Enquiry details</h3>{% if can_edit %}<a href="{% url 'erp:lead_edit' lead.pk %}">Edit</a>{% endif %}</div>
+                {% for title, rows in details %}
+                <h4 class="cpx-group"><span>{{ title }}</span></h4>
+                <div class="cpx-grid">
+                    {% for label, value, ico in rows %}
+                    <div class="cpx-item{% if not value %} empty{% endif %}{% if label == 'Address' %} wide{% endif %}" style="--i: {{ forloop.counter0 }}">
+                        <span class="cpx-ico">{% include 'erp/partials/icon.html' with name=ico %}</span>
+                        <div>
+                            <small>{{ label }}</small>
+                            {% if value %}<b>{% if label == 'Phone' %}{% include 'erp/partials/phone.html' with n=value %}{% elif label == 'Email' %}<a href="mailto:{{ value }}">{{ value }}</a>{% else %}{{ value|linebreaksbr }}{% endif %}</b>
+                            {% elif can_edit %}<a class="cpx-add" href="{% url 'erp:lead_edit' lead.pk %}">+ Add</a>{% else %}<b class="cpx-muted">—</b>{% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+
+                {% if contacts or emails %}
+                <h4 class="cpx-group"><span>More contacts</span></h4>
+                <div class="cpx-grid">
+                    {% for p in contacts %}<div class="cpx-item" style="--i: {{ forloop.counter0 }}"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='phone' %}</span><div><small>{{ p.name|default:"Phone" }}</small><b>{% if p.phone %}{% include 'erp/partials/phone.html' with n=p.phone %}{% else %}—{% endif %}</b></div></div>{% endfor %}
+                    {% for e in emails %}<div class="cpx-item" style="--i: {{ forloop.counter0 }}"><span class="cpx-ico">{% include 'erp/partials/icon.html' with name='mail' %}</span><div><small>{{ e.name|default:"Email" }}</small><b>{% if e.email %}<a href="mailto:{{ e.email }}">{{ e.email }}</a>{% else %}—{% endif %}</b></div></div>{% endfor %}
+                </div>
+                {% endif %}
+            </section>
+
+            {% if related %}
+            <section class="cp-card">
+                <div class="cp-card-head"><h3>Other enquiries from them</h3><span>same customer, phone or name</span></div>
+                <ol class="cp-timeline">
+                    {% for x in related %}
+                    <li class="cp-ev cp-ev-{% if x.stage == 'won' %}pay{% elif x.stage == 'lost' %}card{% else %}job{% endif %}" style="--i: {{ forloop.counter0 }}">
+                        <i class="cp-ev-dot">{% include 'erp/partials/icon.html' with name='phone' %}</i>
+                        <div class="cp-ev-body"><a href="{% url 'erp:lead_detail' x.pk %}"><strong>{{ x.wants|default:"Enquiry" }}</strong></a><span>{{ x.source }}{% if x.note %} · {{ x.note }}{% endif %}</span></div>
+                        <div class="cp-ev-side"><strong>₹{{ x.expected_value|inr }}</strong><span class="badge st-{{ x.stage }}">{{ x.get_stage_display }}</span><time>{{ x.date|date:"d M Y" }}</time></div>
+                    </li>
+                    {% endfor %}
+                </ol>
+            </section>
+            {% endif %}
+
+            {% if jobs %}
+            <section class="cp-card">
+                <div class="cp-card-head"><h3>Their job orders</h3><a href="{% url 'erp:job_list' %}?customer={{ lead.customer_id }}">See all</a></div>
+                <ol class="cp-timeline">
+                    {% for j in jobs %}
+                    <li class="cp-ev cp-ev-job" style="--i: {{ forloop.counter0 }}">
+                        <i class="cp-ev-dot">{% include 'erp/partials/icon.html' with name='orders' %}</i>
+                        <div class="cp-ev-body"><a href="{% url 'erp:job_detail' j.pk %}"><strong>{{ j.job_no }}</strong></a><span>{{ j.job }}</span></div>
+                        <div class="cp-ev-side"><strong>₹{{ j.total|inr }}</strong><span class="badge st-{{ j.status }}">{{ j.get_status_display }}</span><time>{{ j.date|date:"d M Y" }}</time></div>
+                    </li>
+                    {% endfor %}
+                </ol>
+            </section>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

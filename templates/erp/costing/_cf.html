@@ -1,0 +1,6 @@
+{# One costing input: label on top, box below. span = how many grid columns it takes. #}
+<div class="input-row cf{% if span %} span-{{ span }}{% endif %}{% if field.errors %} has-error{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    <small class="help">{% if field.errors %}<span class="error">{{ field.errors.0 }}</span>{% else %}{{ field.help_text }}{% endif %}</small>
+</div>

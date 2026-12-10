@@ -1,0 +1,58 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Machine Board{% endblock %}
+{% block heading %}Machine Board{% endblock %}
+{% block subheading %}Every machine: jobs, good quantity, waste and hours. Output by month on the right{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-4">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Job cards</span><span class="kpi-value">{{ b.totals.cards }}</span><span class="kpi-note">all machines</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Good copies</span><span class="kpi-value">{{ b.totals.good|inr }}</span><span class="kpi-note">waste {{ b.totals.waste|inr }}</span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='alert' %}</span><span class="kpi-label">Waste %</span><span class="kpi-value">{{ b.totals.waste_pct|inr:1 }}%</span><span class="kpi-note">waste ÷ (good + waste)</span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">Machine hours</span><span class="kpi-value">{{ b.totals.hours|inr:1 }}</span><span class="kpi-note">{{ b.totals.output_per_hour|inr }} copies / hour</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Machine-wise output <small>(good quantity by month on the right: darker = more)</small></h2>
+        <a href="{% url 'erp:jobcard_list' %}" class="link-more">Job cards {% include 'erp/partials/icon.html' with name='arrow' %}</a>
+    </div>
+    <div class="table-wrap">
+        <table class="table sheet dues">
+            <thead>
+                <tr>
+                    <th>Machine</th><th class="num">Job cards</th><th class="num">Good copies</th><th class="num">Waste qty</th>
+                    <th class="num">Waste %</th><th class="num">Hours</th><th class="num">Output / hour</th>
+                    {% for m in b.months %}<th class="num">{{ m|date:"M y" }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in b.rows %}
+                <tr>
+                    <td><a href="{% url 'erp:jobcard_list' %}?machine={{ r.machine.pk }}"><strong>{{ r.machine.name }}</strong></a>{% if not r.machine.is_active %} <span class="muted small">(not in use)</span>{% endif %}</td>
+                    <td class="num">{{ r.cards }}</td>
+                    <td class="num databar-cell"><span class="databar" style="width: {{ r.good_bar|floatformat:2 }}%"></span><strong>{{ r.good|inr }}</strong></td>
+                    <td class="num">{{ r.waste|inr }}</td>
+                    <td class="num">{{ r.waste_pct|inr:1 }}%</td>
+                    <td class="num">{{ r.hours|inr:1 }}</td>
+                    <td class="num"><strong>{{ r.output_per_hour|inr }}</strong></td>
+                    {% for value, heat in r.heat %}
+                        <td class="num heat heat-warm" style="--heat: {{ heat|floatformat:3 }}" title="{{ r.machine.name }}: {{ value|inr }} good copies">{{ value|inr }}</td>
+                    {% endfor %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="13" class="empty">No machines yet. Add them in <a href="{% url 'erp:master_create' 'machines' %}">Master Data → Machines</a>.</td></tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td>TOTAL</td><td class="num">{{ b.totals.cards }}</td><td class="num">{{ b.totals.good|inr }}</td>
+                    <td class="num">{{ b.totals.waste|inr }}</td><td></td><td class="num">{{ b.totals.hours|inr:1 }}</td><td></td>
+                    {% for v in b.totals.monthly %}<td class="num">{{ v|inr }}</td>{% endfor %}
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+{% endblock %}

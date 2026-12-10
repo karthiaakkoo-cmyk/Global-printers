@@ -1,0 +1,94 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Packing{% endblock %}
+{% block heading %}Packing{% endblock %}
+{% block subheading %}Finished jobs waiting for packing. Start the packing, type the boxes / bundles and click Done; the job goes to Delivery{% endblock %}
+
+{% block content %}
+<div class="kpis">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Waiting for packing</span><span class="kpi-value">{{ waiting|length }}</span><span class="kpi-note"><a href="?show=waiting">finished</a></span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='box' %}</span><span class="kpi-label">Being packed</span><span class="kpi-value">{{ running|length }}</span><span class="kpi-note"><a href="?show=packing">packing now</a></span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Packed today</span><span class="kpi-value">{{ done|length }}</span><span class="kpi-note"><a href="?show=packed">sent to delivery</a></span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">In binding</span><span class="kpi-value">{{ coming }}</span><span class="kpi-note">coming next</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head"><h2 class="panel-title">Packing</h2></div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search card no., job, customer..." aria-label="Search">
+        <select name="show" aria-label="Show">
+            <option value="">All</option>
+            <option value="packing" {% if show == 'packing' %}selected{% endif %}>Being packed</option>
+            <option value="waiting" {% if show == 'waiting' %}selected{% endif %}>Waiting for packing</option>
+            <option value="packed" {% if show == 'packed' %}selected{% endif %}>Packed</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:packing_desk' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet dk-table">
+            <thead>
+                <tr>
+                    <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th><th class="num">Qty</th>
+                    <th>Packing notes</th><th class="num">Boxes / bundles</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for c in page %}
+                <tr class="clickable{% if c.late and c.stage == 'finished' or c.late and c.stage == 'packing' %} row-late{% endif %}{% if c.stage != 'finished' and c.stage != 'packing' %} dk-row-done{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    {% if c.stage == 'finished' %}
+                    <td><span class="dk-stage dk-s-finished">Waiting</span>
+                        {% if c.bound_at %}<small class="dk-sub">finished {{ c.bound_at|date:"d-m h:i A" }}</small>{% endif %}</td>
+                    {% elif c.stage == 'packing' %}
+                    <td><span class="dk-stage dk-s-packing">Being packed</span>
+                        <small class="dk-sub">{{ c.pack_by|who }}{% if c.pack_started_at %} · {{ c.pack_started_at|date:"d-m h:i A" }}{% endif %}</small></td>
+                    {% else %}
+                    <td><span class="dk-stage dk-s-packed">{% if c.no_packing %}No packing{% else %}Packed{% endif %}</span>
+                        <small class="dk-sub">{{ c.pack_by|who }} · {{ c.packed_at|date:"d-m h:i A" }}</small></td>
+                    {% endif %}
+                    <td>{% if c.needed_by %}{% if c.stage == 'finished' or c.stage == 'packing' %}<span class="dk-due{% if c.late %} is-late{% elif c.due_today %} is-today{% endif %}">{% if c.late %}Late · {% elif c.due_today %}Today · {% endif %}{{ c.needed_by|date:"d-m-Y" }}</span>{% else %}{{ c.needed_by|date:"d-m-Y" }}{% endif %}{% else %}—{% endif %}</td>
+                    <td>{{ c.job }}{% if c.works_display and c.binding_work != 'none' %}<small class="dk-sub">{{ c.works_display }}{% if c.binding_note %} · {{ c.binding_note }}{% endif %}</small>{% endif %}</td>
+                    <td>{{ c.customer.name }}</td>
+                    <td class="num">{% if c.qty_guess %}{{ c.qty_guess|inr:0 }}{% else %}{{ c.bound_qty|default:c.good_qty|inr:0 }}{% endif %}</td>
+
+                    {% if c.stage == 'finished' and can_edit %}
+                    <td><input type="text" name="pack_note" form="kw-{{ c.pk }}" class="dk-in dk-short" maxlength="200" value="{{ c.pack_note }}" placeholder="e.g. brown cover" aria-label="Packing notes for {{ c.card_no }}"></td>
+                    <td class="num">—</td>
+                    <td class="dk-btns">
+                        <form method="post" action="{% url 'erp:packing_action' c.pk %}" id="kw-{{ c.pk }}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" name="action" value="skip" class="btn btn-ghost btn-sm" title="This job needs no packing: send it to delivery">No packing</button>
+                            <button type="submit" name="action" value="start" class="btn btn-primary btn-sm">Start ▶</button>
+                        </form>
+                    </td>
+                    {% elif c.stage == 'packing' and can_edit %}
+                    <td><input type="text" name="pack_note" form="kd-{{ c.pk }}" class="dk-in dk-short" maxlength="200" value="{{ c.pack_note }}" aria-label="Packing notes for {{ c.card_no }}"></td>
+                    <td class="num"><input type="number" name="packets" form="kd-{{ c.pk }}" class="dk-in dk-num" min="0" value="{% if c.packets %}{{ c.packets }}{% endif %}" placeholder="Boxes" aria-label="Boxes or bundles of {{ c.card_no }}"></td>
+                    <td class="dk-btns">
+                        <form method="post" action="{% url 'erp:packing_action' c.pk %}" id="kd-{{ c.pk }}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" name="action" value="back" class="btn btn-ghost btn-sm" title="Move back to waiting">← Back</button>
+                            <button type="submit" name="action" value="done" class="btn btn-accent btn-sm">Done ✓</button>
+                        </form>
+                    </td>
+                    {% else %}
+                    <td>{{ c.pack_note|default:"—" }}</td>
+                    <td class="num">{% if c.packets %}{{ c.packets|inr:0 }}{% else %}—{% endif %}</td>
+                    <td class="dk-btns">{% if c.stage != 'finished' and c.stage != 'packing' %}<span class="dk-sub">Now: {{ c.get_stage_display }}</span>{% endif %}</td>
+                    {% endif %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="9" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to pack. Jobs come here when binding is Done.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

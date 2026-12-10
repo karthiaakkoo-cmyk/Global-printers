@@ -1,0 +1,144 @@
+{% load erp_tags %}{% load static erp_tags %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ doc_title }} {{ job.job_no }} | {{ biz.business_name }}</title>
+    <link rel="icon" type="image/png" href="{% static 'assets/images/logo.png' %}">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/print.css' %}">
+</head>
+<body>
+
+<!-- Screen-only toolbar (hidden when printing) -->
+<div class="print-toolbar">
+    <a href="{% url 'erp:job_detail' job.pk %}">&larr; Back to {{ job.job_no }}</a>
+    <span>
+        <a href="{% url 'erp:print_doc' job.pk 'quotation' %}" {% if doc == 'quotation' %}class="active"{% endif %}>Quotation</a>
+        <a href="{% url 'erp:print_doc' job.pk 'invoice' %}" {% if doc == 'invoice' %}class="active"{% endif %}>Tax Invoice</a>
+        <a href="{% url 'erp:print_doc' job.pk 'challan' %}" {% if doc == 'challan' %}class="active"{% endif %}>Challan</a>
+        <a href="{% url 'erp:print_doc' job.pk 'jobcard' %}" {% if doc == 'jobcard' %}class="active"{% endif %}>Job Card</a>
+    </span>
+    <button type="button" onclick="window.print()">&#128424; Print / Save as PDF</button>
+</div>
+
+<main class="sheet">
+    <!-- Business header -->
+    <header class="doc-head">
+        <h1><img class="doc-logo" src="{{ biz.logo_url }}" alt="" width="40" height="40">{{ biz.business_name }}</h1>
+        <p>
+            {% if biz.address %}{{ biz.address }}{% endif %}
+            {% if biz.phone %}{% if biz.address %} &nbsp;|&nbsp; {% endif %}Ph {{ biz.phone }}{% endif %}
+            {% if biz.gstin %} &nbsp;|&nbsp; GSTIN {{ biz.gstin }}{% endif %}
+        </p>
+    </header>
+    <h2 class="doc-title">{{ doc_title }}</h2>
+
+    <!-- Parties -->
+    <table class="info">
+        <tr>
+            <th>To</th><td><strong>{{ job.customer.name }}</strong></td>
+            <th>No.</th><td><strong>{{ job.job_no }}</strong></td>
+        </tr>
+        <tr>
+            <th>City</th><td>{{ job.customer.city|default:"-" }}</td>
+            <th>Date</th><td>{{ job.date|date:"d-M-Y" }}</td>
+        </tr>
+        <tr>
+            <th>Phone</th><td>{% if job.customer.phone %}{{ job.customer.phone|phone }}{% else %}-{% endif %}</td>
+            <th>Delivery date</th><td>{{ job.delivery_date|date:"d-M-Y"|default:"-" }}</td>
+        </tr>
+        <tr>
+            <th>GSTIN</th><td>{{ job.customer.gstin|default:"-" }}</td>
+            <th>Status</th><td>{{ job.get_status_display }}</td>
+        </tr>
+    </table>
+
+    {% if doc == 'jobcard' %}
+        <!-- ===== JOB CARD (for the press floor) ===== -->
+        <table class="items">
+            <thead><tr><th>Item</th><th>Details</th></tr></thead>
+            <tbody>
+                <tr><td>Job</td><td><strong>{{ job.job }}</strong></td></tr>
+                <tr><td>Size</td><td>{{ job.size|default:"-" }}</td></tr>
+                <tr><td>Paper</td><td>{% if job.gsm %}{{ job.gsm }} gsm {% endif %}{{ job.paper|default:"-" }}</td></tr>
+                <tr><td>Quantity</td><td><strong>{{ job.quantity|inr }}</strong> copies</td></tr>
+                <tr><td>Deliver by</td><td><strong>{{ job.delivery_date|date:"d-M-Y"|default:"-" }}</strong></td></tr>
+                {% if job.notes %}<tr><td>Notes</td><td>{{ job.notes|linebreaksbr }}</td></tr>{% endif %}
+            </tbody>
+        </table>
+        <table class="items stages">
+            <thead><tr><th>Stage</th><th>Done by</th><th>Date</th><th>&#10003;</th></tr></thead>
+            <tbody>
+                <tr><td>Design / proof</td><td></td><td></td><td></td></tr>
+                <tr><td>Proof approved by customer</td><td></td><td></td><td></td></tr>
+                <tr><td>Plates</td><td></td><td></td><td></td></tr>
+                <tr><td>Printing</td><td></td><td></td><td></td></tr>
+                <tr><td>Lamination / finishing</td><td></td><td></td><td></td></tr>
+                <tr><td>Cutting / folding / binding</td><td></td><td></td><td></td></tr>
+                <tr><td>Packing</td><td></td><td></td><td></td></tr>
+                <tr><td>Delivered</td><td></td><td></td><td></td></tr>
+            </tbody>
+        </table>
+
+    {% elif doc == 'challan' %}
+        <!-- ===== DELIVERY CHALLAN (no prices) ===== -->
+        <table class="items">
+            <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td>1</td>
+                    <td>{{ job.job }}{% if job.size %} | {{ job.size }}{% endif %}{% if job.paper or job.gsm %} |{% if job.gsm %} {{ job.gsm }} gsm{% endif %} {{ job.paper }}{% endif %}</td>
+                    <td class="num">{{ job.quantity|inr }}</td>
+                </tr>
+            </tbody>
+        </table>
+        <p class="note">Received the above goods in good condition.</p>
+
+    {% else %}
+        <!-- ===== QUOTATION / TAX INVOICE ===== -->
+        <table class="items">
+            <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td>1</td>
+                    <td>{{ job.job }}{% if job.size %} | {{ job.size }}{% endif %}{% if job.paper or job.gsm %} |{% if job.gsm %} {{ job.gsm }} gsm{% endif %} {{ job.paper }}{% endif %}</td>
+                    <td class="num">{{ job.quantity|inr }}</td>
+                    <td class="num">₹{{ job.rate|inr:2 }}</td>
+                    <td class="num">₹{{ job.amount|inr:2 }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="totals-row">
+            <div class="words">
+                <span class="label">Amount in words</span>
+                <p>{{ words }}</p>
+            </div>
+            <table class="totals">
+                <tr><td>Sub-total</td><td class="num">₹{{ job.amount|inr:2 }}</td></tr>
+                <tr><td>GST {{ job.gst_percent|pct }}%</td><td class="num">₹{{ job.gst_amount|inr:2 }}</td></tr>
+                <tr class="grand"><td>Total</td><td class="num">₹{{ job.total|inr:2 }}</td></tr>
+                {% if doc == 'invoice' %}
+                <tr><td>Received</td><td class="num">₹{{ job.received|inr:2 }}</td></tr>
+                <tr class="grand"><td>Balance</td><td class="num">₹{{ job.balance|inr:2 }}</td></tr>
+                {% endif %}
+            </table>
+        </div>
+    {% endif %}
+
+    {% if doc != 'jobcard' and biz.print_notes %}
+    <section class="terms">
+        <span class="label">Terms and notes</span>
+        {% for note in biz.print_notes %}<p>{{ note }}</p>{% endfor %}
+    </section>
+    {% endif %}
+
+    <footer class="signs">
+        <div>{% if doc == 'jobcard' %}Checked by{% else %}Customer signature{% endif %}</div>
+        <div><strong>For {{ biz.business_name }}</strong><br><br><span>Authorised signatory</span></div>
+    </footer>
+</main>
+</body>
+</html>

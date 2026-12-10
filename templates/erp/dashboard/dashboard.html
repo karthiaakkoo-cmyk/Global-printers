@@ -1,0 +1,191 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Dashboard{% endblock %}
+{% block heading %}GLOBAL PRINTERS ERP{% endblock %}
+{% block subheading %}Printing Press Management System{% endblock %}
+
+{# Greeting is shown under the header bar, left of the quick actions (see .welcome-small). #}
+
+{% block content %}
+<div class="dash">
+
+<!-- Quick actions (+ the greeting again on small screens, where the header has no room) -->
+<div class="welcome-row anim">
+    <div class="welcome welcome-small">
+        <p>{{ greeting }}, {{ header_name }}! <span class="wave" aria-hidden="true">👋</span></p>
+        <h2>Welcome Back</h2>
+        <small class="date-chip">{% include 'erp/partials/icon.html' with name='clock' %} Figures as on {{ s.today|date:"l, d M Y" }}</small>
+    </div>
+    <div class="quick-actions">
+        <a href="{% url 'erp:job_create' %}" class="qa qa-primary">{% include 'erp/partials/icon.html' with name='plus' %} New quotation</a>
+        <a href="{% url 'erp:payment_create' %}" class="qa">{% include 'erp/partials/icon.html' with name='wallet' %} Add payment</a>
+        <a href="{% url 'erp:costing' %}" class="qa">{% include 'erp/partials/icon.html' with name='calc' %} Print Costing</a>
+        <a href="{% url 'erp:dues' %}" class="qa">{% include 'erp/partials/icon.html' with name='alert' %} Customer dues</a>
+    </div>
+</div>
+
+<!-- KPI tiles: numbers count up when the page opens -->
+<div class="kpis kpis-6 dash-kpis">
+    <a href="{% url 'erp:job_list' %}" class="kpi kpi-blue anim">
+        <span class="kpi-ico">{% include 'erp/partials/icon.html' with name='orders' %}</span>
+        <span class="kpi-label">Orders this month</span>
+        <span class="kpi-value" data-countup>₹{{ s.orders_this_month|inr }}</span>
+        <span class="kpi-note">{{ s.today|date:"F Y" }}</span>
+    </a>
+    <a href="{% url 'erp:payment_list' %}" class="kpi kpi-red anim">
+        <span class="kpi-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span>
+        <span class="kpi-label">Received this month</span>
+        <span class="kpi-value" data-countup>₹{{ s.received_this_month|inr }}</span>
+        <span class="kpi-note">last month ₹{{ s.received_last_month|inr }}</span>
+    </a>
+    <a href="{% url 'erp:dues' %}" class="kpi kpi-green anim">
+        <span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span>
+        <span class="kpi-label">Balance to collect</span>
+        <span class="kpi-value" data-countup>₹{{ s.balance_to_collect|inr }}</span>
+        <span class="kpi-note">all customers</span>
+    </a>
+    <a href="{% url 'erp:job_list' %}" class="kpi kpi-purple anim">
+        <span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span>
+        <span class="kpi-label">Profit this month</span>
+        <span class="kpi-value" data-countup>₹{{ s.profit_this_month|inr }}</span>
+        <span class="kpi-note">amount less your cost</span>
+    </a>
+    <a href="{% url 'erp:job_list' %}?status=in_work" class="kpi kpi-sky anim">
+        <span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span>
+        <span class="kpi-label">Open now</span>
+        <span class="kpi-value" data-countup>{{ s.open_now }}</span>
+        <span class="kpi-note">confirmed, in work, ready</span>
+    </a>
+    <a href="{% url 'erp:job_list' %}?status=quote" class="kpi kpi-orange anim">
+        <span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span>
+        <span class="kpi-label">Quotes waiting</span>
+        <span class="kpi-value" data-countup>{{ s.quotes_waiting }}</span>
+        <span class="kpi-note">follow up today</span>
+    </a>
+</div>
+
+<div class="grid-2 dash-grid">
+    <!-- Orders vs received: grouped bar chart (bars grow in, hover shows exact value) -->
+    <section class="panel anim">
+        <div class="panel-head">
+            <h2 class="panel-title">Orders and money received <small>last 6 months</small></h2>
+        </div>
+        <div class="panel-body">
+            <div class="legend">
+                <span><i class="swatch s-orders"></i>Orders ₹</span>
+                <span><i class="swatch s-received"></i>Received ₹</span>
+            </div>
+            <div class="bar-chart" role="img" aria-label="Orders and money received for the last 6 months. Same numbers as the Last 6 months table.">
+                <div class="bar-axis">
+                    {% for v in axis %}<span>₹{{ v|inr }}</span>{% endfor %}<span>₹0</span>
+                </div>
+                <div class="bar-plot">
+                    <div class="bar-grid"><i></i><i></i><i></i><i></i></div>
+                    {% for r in months %}
+                    <div class="bar-group" style="--i: {{ forloop.counter0 }}">
+                        <div class="bars">
+                            <div class="bar s-orders" style="height: {{ r.orders_pct|floatformat:2 }}%" tabindex="0"
+                                 data-tip="{{ r.month|date:'M y' }} · Orders ₹{{ r.orders|inr }}"></div>
+                            <div class="bar s-received" style="height: {{ r.received_pct|floatformat:2 }}%" tabindex="0"
+                                 data-tip="{{ r.month|date:'M y' }} · Received ₹{{ r.received|inr }}"></div>
+                        </div>
+                        <span class="bar-label">{{ r.month|date:"M y" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Jobs by status: bars with count and value -->
+    <section class="panel anim">
+        <div class="panel-head">
+            <h2 class="panel-title">Jobs by status <small>{{ status_totals.count }} jobs · ₹{{ status_totals.value|inr }}</small></h2>
+        </div>
+        <div class="panel-body hbars">
+            {% for r in status_rows %}
+            <a class="hbar-row" href="{% url 'erp:job_list' %}?status={{ r.code }}" style="--i: {{ forloop.counter0 }}">
+                <span class="hbar-label"><span class="badge st-{{ r.code }}">{{ r.label }}</span></span>
+                <div class="hbar-track"><div class="hbar hbar-{{ r.code }}" style="width: {{ r.pct|floatformat:2 }}%" data-tip="{{ r.label }} · {{ r.count }} jobs · ₹{{ r.value|inr }}" tabindex="0"></div></div>
+                <span class="hbar-value"><strong>{{ r.count }}</strong><small>₹{{ r.value|inr }}</small></span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- Latest job orders -->
+    <section class="panel anim">
+        <div class="panel-head">
+            <h2 class="panel-title">Latest quotations</h2>
+            <a href="{% url 'erp:job_list' %}" class="link-more">View all {% include 'erp/partials/icon.html' with name='arrow' %}</a>
+        </div>
+        <ul class="feed">
+            {% for j in recent_jobs %}
+            <li style="--i: {{ forloop.counter0 }}">
+                <a href="{% url 'erp:job_detail' j.pk %}">
+                    <span class="feed-ico">{% include 'erp/partials/icon.html' with name='orders' %}</span>
+                    <span class="feed-main"><strong>{{ j.job_no }} · {{ j.customer.name }}</strong><small>{{ j.job }} · {{ j.quantity|inr }} copies · {{ j.date|date:"d M" }}</small></span>
+                    <span class="feed-side"><strong>₹{{ j.total|inr }}</strong><span class="badge st-{{ j.status }}">{{ j.get_status_display }}</span></span>
+                </a>
+            </li>
+            {% empty %}
+            <li class="empty">No quotations yet. <a href="{% url 'erp:job_create' %}">Add the first one</a>.</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <!-- Who owes the most -->
+    <section class="panel anim">
+        <div class="panel-head">
+            <h2 class="panel-title">Top dues <small>who to call first</small></h2>
+            <a href="{% url 'erp:dues' %}" class="link-more">All dues {% include 'erp/partials/icon.html' with name='arrow' %}</a>
+        </div>
+        <ul class="feed dues-feed">
+            {% for r in top_dues %}
+            <li style="--i: {{ forloop.counter0 }}">
+                <a href="{% url 'erp:dues' %}">
+                    <span class="feed-ico avatar-ico">{{ r.customer.name|first|upper }}</span>
+                    <span class="feed-main">
+                        <strong>{{ r.customer.name }}</strong>
+                        <span class="due-track"><span class="due-bar" style="width: {{ r.pct|floatformat:2 }}%"></span></span>
+                    </span>
+                    <span class="feed-side"><strong>₹{{ r.balance|inr }}</strong><small>{{ r.jobs }} job{{ r.jobs|pluralize }}</small></span>
+                </a>
+            </li>
+            {% empty %}
+            <li class="empty">🎉 Nothing to collect. Every bill is paid.</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <!-- Last 6 months table -->
+    <section class="panel anim">
+        <h2 class="panel-title">Last 6 months</h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Month</th><th class="num">Orders ₹</th><th class="num">Received ₹</th><th class="num">Profit ₹</th></tr></thead>
+                <tbody>
+                {% for r in months %}
+                    <tr><td><strong>{{ r.month|date:"M y" }}</strong></td><td class="num">₹{{ r.orders|inr }}</td><td class="num">₹{{ r.received|inr }}</td><td class="num">₹{{ r.profit|inr }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td>TOTAL</td><td class="num">₹{{ month_totals.orders|inr }}</td><td class="num">₹{{ month_totals.received|inr }}</td><td class="num">₹{{ month_totals.profit|inr }}</td></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <!-- What the numbers say -->
+    <section class="panel anim">
+        <h2 class="panel-title">What the numbers say</h2>
+        <ul class="insights">
+            <li style="--i: 0"><span class="ins-ico ins-green">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span>Balance to collect is <strong>₹{{ s.balance_to_collect|inr }}</strong>. Open <a href="{% url 'erp:dues' %}">Customer Dues</a> to see who owes it.</span></li>
+            <li style="--i: 1"><span class="ins-ico ins-orange">{% include 'erp/partials/icon.html' with name='file' %}</span><span><strong>{{ s.quotes_waiting }}</strong> quote{{ s.quotes_waiting|pluralize }} {{ s.quotes_waiting|pluralize:"is,are" }} waiting. A call today converts more than a call next week.</span></li>
+            <li style="--i: 2"><span class="ins-ico ins-sky">{% include 'erp/partials/icon.html' with name='printer' %}</span><span><strong>{{ s.open_now }}</strong> job{{ s.open_now|pluralize }} on the floor (confirmed, in work or ready). Move them along from the <a href="{% url 'erp:job_list' %}">Quotations</a> list.</span></li>
+            <li style="--i: 3"><span class="ins-ico ins-violet">{% include 'erp/partials/icon.html' with name='trend' %}</span><span>Profit uses the cost you type on each job. Keep that column honest and this page tells the truth.</span></li>
+        </ul>
+    </section>
+</div>
+
+</div>
+{% endblock %}

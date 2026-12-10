@@ -1,0 +1,43 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{% if inward %}{{ inward.customer }} · {{ inward.get_status_display }}{% else %}Material the customer brings for a "Without material" job. Inward no. is given when you save{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <form method="post" class="panel-body" novalidate>
+        {% csrf_token %}
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='box' %}</span>Inward entry</h3>
+        <div class="form-grid four">
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% include 'erp/partials/field.html' with field=form.customer %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.material %}</div>
+            {% include 'erp/partials/field.html' with field=form.qty %}
+            {% include 'erp/partials/field.html' with field=form.unit %}
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.note %}</div>
+        </div>
+        <datalist id="inwardUnits">{% for u in units %}<option value="{{ u }}">{% endfor %}</datalist>
+        </div>
+
+        <div class="lead-sec">
+        <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='gear' %}</span>Inward mapping and approval</h3>
+        <div class="form-grid four">
+            <div class="span-2">{% include 'erp/partials/field.html' with field=form.card %}</div>
+        </div>
+        {% if inward and inward.status == 'approved' %}<p class="muted small keep">Approved by {{ inward.approved_by.get_full_name|default:inward.approved_by.username|default:"-" }} on {{ inward.approved_at|date:"d-M-Y H:i" }}.</p>{% endif %}
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-ghost">Save</button>
+            {% if not inward or inward.status == 'pending' %}<button type="submit" name="approve" value="1" class="btn btn-accent">Save and approve</button>{% endif %}
+            <a href="{% url 'erp:inward_list' %}" class="btn btn-ghost">Cancel</a>
+            {% if inward %}<a href="{% url 'erp:inward_delete' inward.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

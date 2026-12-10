@@ -1,0 +1,97 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Purchases{% endblock %}
+{% block heading %}Purchases{% endblock %}
+{% block subheading %}One row per bill line. Type what you have paid so far · as on {{ s.today|date:"d-M-Y" }}{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-5">
+    <a href="?month={{ s.today|date:'Y-m' }}" class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='cart' %}</span><span class="kpi-label">Bought this month</span><span class="kpi-value" data-kpi="bought_this_month">₹{{ s.bought_this_month|inr }}</span><span class="kpi-note">with GST · {{ s.today|date:"F Y" }}</span></a>
+    <a href="{% url 'erp:supplier_ledger' %}" class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='wallet' %}</span><span class="kpi-label">To pay (all)</span><span class="kpi-value" data-kpi="to_pay">₹{{ s.to_pay|inr }}</span><span class="kpi-note">all suppliers</span></a>
+    <a href="?status=pay_now" class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='clock' %}</span><span class="kpi-label">Pay now</span><span class="kpi-value" data-kpi="pay_now">₹{{ s.pay_now|inr }}</span><span class="kpi-note">past the credit days</span></a>
+    <a href="?status=open" class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Bills open</span><span class="kpi-value" data-kpi="bills_open">{{ s.bills_open }}</span><span class="kpi-note">not fully paid</span></a>
+    <div class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">GST paid on buying</span><span class="kpi-value" data-kpi="gst_this_month">₹{{ s.gst_this_month|inr }}</span><span class="kpi-note">this month · check with your CA</span></div>
+</div>
+
+{% if not has_lists %}
+<div class="msg msg-info">First type your suppliers (with credit days) and your items in Master Data → <a href="{% url 'erp:master_list' 'suppliers' %}">Vendors</a> and <a href="{% url 'erp:master_list' 'stock-items' %}">Items</a>. Then add purchase bills.</div>
+{% elif s.pay_now_bills %}
+<div class="msg msg-warning">{{ s.pay_now_bills }} bill{{ s.pay_now_bills|pluralize }} worth ₹{{ s.pay_now|inr }} {{ s.pay_now_bills|pluralize:"is,are" }} past the credit days. Pay these first to keep your rates. <a href="?status=pay_now">Show {{ s.pay_now_bills|pluralize:"it,them" }}</a>.</div>
+{% endif %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Purchase bills</h2>
+        <div class="toolbar-inline">
+            <a href="?status=pay_now" class="btn btn-ghost btn-sm">Pay now ({{ s.pay_now_bills }})</a>
+            <a href="{% url 'erp:supplier_ledger' %}" class="btn btn-ghost btn-sm">Supplier Ledger</a>
+            {% if can_edit %}<a href="{% url 'erp:purchase_create' %}" class="btn btn-accent btn-sm">+ New bill</a>{% endif %}
+        </div>
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Search bill no., supplier, item, note..." aria-label="Search">
+        <select name="status" aria-label="Status">
+            <option value="">Any status</option>
+            <option value="open" {% if f.status == 'open' %}selected{% endif %}>Open (not fully paid)</option>
+            {% for code, label in statuses %}<option value="{{ code }}" {% if code == f.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="supplier" aria-label="Supplier">
+            <option value="">All suppliers</option>
+            {% for x in suppliers %}<option value="{{ x.id }}" {% if x.id|stringformat:"s" == f.supplier %}selected{% endif %}>{{ x.code }} · {{ x.description }}</option>{% endfor %}
+        </select>
+        <select name="item" aria-label="Item">
+            <option value="">All items</option>
+            {% for x in items %}<option value="{{ x.id }}" {% if x.id|stringformat:"s" == f.item %}selected{% endif %}>{{ x.name }}</option>{% endfor %}
+        </select>
+        <input type="month" name="month" value="{{ f.month }}" aria-label="Month">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:purchase_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead>
+                <tr>
+                    <th>Bill no.</th><th>Bill date</th><th>Supplier</th><th>Item</th><th class="num">Qty</th><th>Unit</th>
+                    <th class="num">Rate ₹</th><th class="num">Amount ₹</th><th class="num">GST %</th><th class="num">Bill total ₹</th>
+                    <th class="num">Paid so far ₹</th><th class="num">Balance ₹</th><th>Pay by</th><th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for x in page %}
+                <tr class="clickable{% if x.status_css == 'pay_now' %} row-pay-now{% endif %}" data-href="{% url 'erp:purchase_edit' x.pk %}">
+                    <td class="nowrap"><a href="{% url 'erp:purchase_edit' x.pk %}"><strong>{{ x.bill_no }}</strong></a></td>
+                    <td class="nowrap">{{ x.date|date:"d-M-Y" }}</td>
+                    <td><a href="?supplier={{ x.supplier_id }}">{{ x.supplier.name }}</a></td>
+                    <td>{{ x.item.description }}</td>
+                    <td class="num">{{ x.qty|qty }}</td>
+                    <td>{{ x.unit }}</td>
+                    <td class="num">{{ x.rate|inr:2 }}</td>
+                    <td class="num">{{ x.amount|inr }}</td>
+                    <td class="num">{{ x.gst_percent|qty }}%</td>
+                    <td class="num"><strong>{{ x.total|inr }}</strong></td>
+                    <td class="num" data-cell="paid">{{ x.paid|inr }}</td>
+                    <td class="num nowrap"><strong data-cell="balance">₹{{ x.balance|inr }}</strong>
+                        {% if can_edit and x.status_css != 'paid' %}
+                        <form method="post" action="{% url 'erp:purchase_pay' x.pk %}" class="pay-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-ghost btn-sm" title="Set paid so far = bill total">Paid in full</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                    <td class="nowrap">{{ x.pay_by|date:"d-M-Y" }}</td>
+                    <td><span class="badge ps-{{ x.status_css }}" data-cell="status">{{ x.status }}</span></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="14" class="empty">No purchase bills{% if querystring %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:purchase_create' %}">Add the first one</a>.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+<p class="muted small">Pay by = bill date + the supplier's credit days. Status: Paid (balance ₹0), Pay now (past the pay-by date) or Not yet due.</p>
+{% endblock %}

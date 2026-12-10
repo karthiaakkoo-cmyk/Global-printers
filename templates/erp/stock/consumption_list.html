@@ -1,0 +1,58 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Consuming entry{% endblock %}
+{% block heading %}Consuming entry{% endblock %}
+{% block subheading %}Consumables given to job cards. Balance = stock left of that item right after the entry{% endblock %}
+
+{% block content %}
+{% include 'erp/partials/summary_cards.html' %}
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Consuming entries</h2>
+        <div class="toolbar-inline">
+            <a href="{% url 'erp:stock_ledger' %}" class="btn btn-ghost btn-sm">Stock ledger</a>
+            {% if can_edit %}<a href="{% url 'erp:consumption_create' %}" class="btn btn-accent btn-sm">+ New entry</a>{% endif %}
+        </div>
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Search job card, customer, item..." aria-label="Search">
+        <select name="item" aria-label="Item">
+            <option value="">All consumables</option>
+            {% for x in items %}<option value="{{ x.id }}" {% if x.id|stringformat:"s" == f.item %}selected{% endif %}>{{ x.code }} · {{ x.description }}</option>{% endfor %}
+        </select>
+        <input type="month" name="month" value="{{ f.month }}" aria-label="Month">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:consumption_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead>
+                <tr>
+                    <th>Job card</th><th>Date</th><th>Customer</th><th>Item</th><th>Machine / place</th>
+                    <th class="num">Total (issued)</th><th class="num">Balance (stock left)</th><th>UOM</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for m in page %}
+                <tr>
+                    <td class="nowrap">{% if m.card %}<a href="{% url 'erp:jobcard_detail' m.card.pk %}"><strong>{{ m.card.card_no }}</strong></a>{% else %}{{ m.ref|default:"—" }}{% endif %}</td>
+                    <td class="nowrap">{{ m.date|date:"d-M-Y" }}</td>
+                    <td>{% if m.card %}{{ m.card.customer.name }}{% else %}{{ m.party|default:"—" }}{% endif %}</td>
+                    <td><a href="{% url 'erp:stock_ledger' %}?item={{ m.item_id }}">{{ m.item.description }}</a></td>
+                    <td>{{ m.place|default:"—" }}</td>
+                    <td class="num"><strong>{{ m.qty|qty }}</strong></td>
+                    <td class="num{% if m.left is not None and m.left <= m.item.reorder_level %} danger-text{% endif %}">{{ m.left|qty }}</td>
+                    <td>{{ m.item.unit }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8" class="empty">No consuming entries{% if f.q or f.item or f.month %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:consumption_create' %}">Add the first one</a>.{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

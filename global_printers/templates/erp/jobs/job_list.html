@@ -1,0 +1,90 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Job Orders{% endblock %}
+{% block heading %}Job Orders{% endblock %}
+{% block subheading %}One row per job: size, paper, quantity and rate per copy. The rest fills itself{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-5">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='orders' %}</span><span class="kpi-label">Orders this month</span><span class="kpi-value" data-kpi="orders_this_month">₹{{ s.orders_this_month|inr }}</span><span class="kpi-note">with GST, live jobs</span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Open now</span><span class="kpi-value" data-kpi="open_now">{{ s.open_now }}</span><span class="kpi-note">confirmed, in work, ready</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Quotes waiting</span><span class="kpi-value" data-kpi="quotes_waiting">{{ s.quotes_waiting }}</span><span class="kpi-note">not confirmed yet</span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Balance to collect</span><span class="kpi-value" data-kpi="balance_to_collect">₹{{ s.balance_to_collect|inr }}</span><span class="kpi-note">all customers</span></div>
+    <div class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Profit this month</span><span class="kpi-value" data-kpi="profit_this_month">₹{{ s.profit_this_month|inr }}</span><span class="kpi-note">amount less your cost</span></div>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Job orders</h2>
+        <a href="{% url 'erp:job_create' %}" class="btn btn-accent btn-sm">+ New job order</a>
+    </div>
+
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search job no., customer, job, paper..." aria-label="Search">
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            {% for code, label in statuses %}<option value="{{ code }}" {% if code == status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="customer" aria-label="Customer">
+            <option value="">All customers</option>
+            {% for c in customers %}<option value="{{ c.id }}" {% if c.id|stringformat:"s" == customer %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:job_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table sheet">
+            <thead>
+                <tr>
+                    <th>Job no.</th><th>Status</th><th>Date</th><th>Customer</th><th>Job</th><th>Size</th><th>Paper</th><th class="num">GSM</th>
+                    <th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">Amount ₹</th><th class="num">GST %</th>
+                    <th class="num">Total with GST ₹</th><th class="num">Your cost ₹</th><th class="num">Profit ₹</th>
+                    <th>Delivery</th><th class="num">Received ₹</th><th class="num">Balance ₹</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for j in page %}
+                <tr class="clickable" data-href="{% url 'erp:job_detail' j.pk %}">
+                    <td><a href="{% url 'erp:job_detail' j.pk %}"><strong>{{ j.job_no }}</strong></a></td>
+                    <td>
+                        {% if can_edit %}
+                        <form method="post" action="{% url 'erp:job_status' j.pk %}" class="status-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <select name="status" class="status-select st-{{ j.status }}" aria-label="Status of {{ j.job_no }}" data-current="{{ j.status }}">
+                                {% for code, label in statuses %}<option value="{{ code }}" {% if code == j.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                            </select>
+                            <noscript><button type="submit" class="btn btn-ghost btn-sm">Save</button></noscript>
+                        </form>
+                        {% else %}
+                        <span class="badge st-{{ j.status }}">{{ j.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="nowrap">{{ j.date|date:"d-M-Y" }}</td>
+                    <td>{{ j.customer.name }}</td>
+                    <td>{{ j.job }}</td>
+                    <td class="nowrap">{{ j.size }}</td>
+                    <td>{{ j.paper }}</td>
+                    <td class="num">{{ j.gsm|default:"-" }}</td>
+                    <td class="num">{{ j.quantity|inr }}</td>
+                    <td class="num">₹{{ j.rate|inr:2 }}</td>
+                    <td class="num">₹{{ j.amount|inr }}</td>
+                    <td class="num">{{ j.gst_percent|pct }}%</td>
+                    <td class="num"><strong>₹{{ j.total|inr }}</strong></td>
+                    <td class="num">₹{{ j.cost|inr }}</td>
+                    <td class="num">₹{{ j.profit|inr }}</td>
+                    <td class="nowrap">{{ j.delivery_date|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="num">₹{{ j.received|inr }}</td>
+                    <td class="num" data-balance><strong>₹{{ j.balance|inr }}</strong></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="18" class="empty">No job orders yet. <a href="{% url 'erp:job_create' %}">Add the first one</a> or use <a href="{% url 'erp:costing' %}">Print Costing</a>.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Source Board{% endblock %}
+{% block heading %}Source Board{% endblock %}
+{% block subheading %}Which source brings business. Leads by month on the right · as on {{ s.today|date:"d-M-Y" }}{% endblock %}
+
+{% block content %}
+<div class="kpis kpis-4">
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='phone' %}</span><span class="kpi-label">Leads</span><span class="kpi-value">{{ b.totals.leads }}</span><span class="kpi-note">all sources</span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='rupee' %}</span><span class="kpi-label">Won value</span><span class="kpi-value">₹{{ b.totals.won_value|inr }}</span><span class="kpi-note">{{ b.totals.won }} won · {{ b.totals.lost }} lost</span></div>
+    <div class="kpi kpi-sky"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Win rate</span><span class="kpi-value">{{ b.totals.win_rate|inr }}%</span><span class="kpi-note">won ÷ (won + lost)</span></div>
+    <a href="{% url 'erp:lead_list' %}?stage=open" class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Open now</span><span class="kpi-value">{{ b.totals.open }}</span><span class="kpi-note">not won, not lost</span></a>
+</div>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Source-wise result <small>(leads by month on the right: darker = more)</small></h2>
+        <a href="{% url 'erp:lead_list' %}" class="link-more">Leads {% include 'erp/partials/icon.html' with name='arrow' %}</a>
+    </div>
+    <div class="table-wrap">
+        <table class="table sheet dues">
+            <thead>
+                <tr>
+                    <th>Source</th><th class="num">Leads</th><th class="num">Open</th><th class="num">Won</th><th class="num">Lost</th>
+                    <th class="num">Win rate</th><th class="num">Won value ₹</th>
+                    {% for m in b.months %}<th class="num">{{ m|date:"M y" }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in b.rows %}
+                <tr>
+                    <td><a href="{% url 'erp:lead_list' %}?source={{ r.source.pk }}"><strong>{{ r.source.name }}</strong></a>{% if not r.source.is_active %} <span class="muted small">(not in use)</span>{% endif %}</td>
+                    <td class="num">{{ r.leads }}</td>
+                    <td class="num">{{ r.open }}</td>
+                    <td class="num">{{ r.won }}</td>
+                    <td class="num">{{ r.lost }}</td>
+                    <td class="num"><strong>{{ r.win_rate|inr }}%</strong></td>
+                    <td class="num databar-cell"><span class="databar" style="width: {{ r.value_bar|floatformat:2 }}%"></span><strong>{{ r.won_value|inr }}</strong></td>
+                    {% for value, heat in r.heat %}
+                        <td class="num heat heat-warm" style="--heat: {{ heat|floatformat:3 }}" title="{{ r.source.name }}: {{ value }} lead{{ value|pluralize }}">{{ value }}</td>
+                    {% endfor %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="13" class="empty">No sources yet. Add them in <a href="{% url 'erp:master_create' 'lead-sources' %}">Master Data → Lead sources</a>.</td></tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td>TOTAL</td><td class="num">{{ b.totals.leads }}</td><td class="num">{{ b.totals.open }}</td>
+                    <td class="num">{{ b.totals.won }}</td><td class="num">{{ b.totals.lost }}</td><td class="num">{{ b.totals.win_rate|inr }}%</td>
+                    <td class="num">{{ b.totals.won_value|inr }}</td>
+                    {% for v in b.totals.monthly %}<td class="num">{{ v }}</td>{% endfor %}
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+<p class="muted small">Win rate = won ÷ (won + lost). Open leads do not count yet. Months go by the day the enquiry came in.</p>
+{% endblock %}

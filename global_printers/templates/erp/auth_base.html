@@ -1,0 +1,26 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{% endblock %} | GLOBAL PRINTERS ERP</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="{% static 'assets/images/logo.png' %}">
+    <link rel="stylesheet" href="{% static 'css/erp.css' %}">
+</head>
+<body class="erp auth-page">
+    <div class="bg-art" aria-hidden="true"></div>
+    <main class="auth-wrap">
+        <div class="auth-brand">
+            <img class="brand-logo" src="{% static 'assets/images/logo.png' %}" alt="GLOBAL PRINTERS logo" width="64" height="64">
+            <div><strong>GLOBAL PRINTERS</strong><small>Printing Press Management System</small></div>
+        </div>
+        <div class="auth-card">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+</body>
+</html>
