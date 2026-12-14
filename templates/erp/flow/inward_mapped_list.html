@@ -1,0 +1,47 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Inward approved list{% endblock %}
+{% block heading %}Inward approved list{% endblock %}
+{% block subheading %}Approved inward mappings. Undo puts the mapping back to waiting approval{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Approved mappings</h2>
+        <div class="head-btns">
+            <a href="{% url 'erp:material_approval' %}" class="btn btn-accent btn-sm">Unapproved mappings</a>
+            <a href="{% url 'erp:inward_mapping' %}" class="btn btn-ghost btn-sm">← Back to mapping</a>
+        </div>
+    </div>
+    <form method="get" class="filters">
+        <input type="search" name="q" value="{{ q }}" placeholder="Search inward no., card no., party, material..." aria-label="Search">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'erp:inward_mapped_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+    </form>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th class="num">S.No</th><th>Inward no.</th><th>Party</th><th>Material</th><th>Job card no.</th><th class="num">Mapped qty</th><th>Mapped by</th><th>Mapped date &amp; time</th><th>Approved by</th><th>Approved date &amp; time</th><th></th></tr></thead>
+            <tbody>
+            {% for m in page %}
+                <tr><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
+                    <td><strong>{{ m.inward.inward_no }}</strong></td>
+                    <td>{{ m.inward.customer.name }}</td>
+                    <td>{{ m.inward.material }}</td>
+                    <td><a href="{% url 'erp:jobcard_detail' m.card_id %}">{{ m.card.card_no }}</a> <span class="muted small">{{ m.card.job }}</span></td>
+                    <td class="num">{{ m.qty|floatformat:"-3" }} <span class="muted small">{{ m.inward.unit }}</span></td>
+                    <td>{{ m.mapped_by.get_full_name|default:m.mapped_by.username|default:"-" }}</td>
+                    <td class="nowrap">{{ m.mapped_at|date:"d-m-Y H:i" }}</td>
+                    <td>{{ m.approved_by.get_full_name|default:m.approved_by.username|default:"-" }}</td>
+                    <td class="nowrap">{{ m.approved_at|date:"d-m-Y H:i" }}</td>
+                    <td class="nowrap">{% if can_edit %}<form method="post" action="{% url 'erp:mapping_action' m.pk %}" class="inline-form" data-confirm="Undo the approval of {{ m.inward.inward_no }} -> {{ m.card.card_no }}?">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" name="action" value="undo" class="btn btn-ghost btn-sm">Undo</button></form>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="11" class="empty">No approved mappings{% if q %} for this search{% endif %}.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'erp/partials/pagination.html' %}
+</section>
+{% endblock %}

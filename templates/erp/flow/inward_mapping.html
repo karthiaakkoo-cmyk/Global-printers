@@ -1,0 +1,109 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Inward mapping{% endblock %}
+{% block heading %}Inward mapping{% endblock %}
+{% block subheading %}Pick the party, tick the inward rows and the job cards, type the qty, then Map selected. Mappings are approved on Mapping approval{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Inward mapping</h2>
+        <div class="head-btns">
+            <a href="{% url 'erp:material_approval' %}" class="btn btn-accent btn-sm">Unapproved mappings</a>
+            <a href="{% url 'erp:inward_list' %}" class="btn btn-ghost btn-sm">← Back to inward list</a>
+        </div>
+    </div>
+    <form method="get" class="filters">
+        <label class="mi-pick-label">Party</label>
+        <select name="customer" data-autosubmit aria-label="Party">
+            <option value="">- Select party -</option>
+            {% for c in customers %}<option value="{{ c.pk }}" {% if customer and c.pk == customer.pk %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select>
+        <noscript><button type="submit" class="btn btn-primary btn-sm">Show</button></noscript>
+    </form>
+
+    <form method="post" id="mapForm">
+        {% csrf_token %}
+        <input type="hidden" name="customer" value="{{ customer.pk|default:'' }}">
+        <div class="map-grid">
+            <div class="map-box">
+                <h3 class="map-head map-teal">Customer inward stock</h3>
+                <div class="table-wrap">
+                <table class="table map-table">
+                    <thead><tr><th><input type="checkbox" data-check-all="inwards" aria-label="Tick all inward rows"></th><th>Inward no.</th><th>Material</th><th class="num">Total qty</th><th class="num">Mapped</th><th class="num">Balance</th></tr></thead>
+                    <tbody>
+                    {% for i in inwards %}
+                        <tr>
+                            <td><input type="checkbox" name="inwards" value="{{ i.pk }}" data-bal="{{ i.balance }}" {% if i.picked %}checked{% endif %} aria-label="Tick {{ i.inward_no }}"></td>
+                            <td><strong>{{ i.inward_no }}</strong><div class="muted small">{{ i.date|date:"d-m-Y" }}{% if i.dc_no %} · DC {{ i.dc_no }}{% endif %}</div></td>
+                            <td>{{ i.material }}</td>
+                            <td class="num">{{ i.qty|floatformat:"-3" }} <span class="muted small">{{ i.unit }}</span></td>
+                            <td class="num">{{ i.mapped_qty|floatformat:"-3" }}</td>
+                            <td class="num"><b>{{ i.balance|floatformat:"-3" }}</b></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="empty">{% if customer %}No inward with balance for {{ customer.name }}. <a href="{% url 'erp:inward_create' %}">+ New inward</a>{% else %}Select a party first{% endif %}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+            </div>
+            <div class="map-arrow" aria-hidden="true">⇒</div>
+            <div class="map-box">
+                <h3 class="map-head map-blue">Job cards (Without material)</h3>
+                <div class="table-wrap">
+                <table class="table map-table">
+                    <thead><tr><th><input type="checkbox" data-check-all="cards" aria-label="Tick all job cards"></th><th>Job card no.</th><th>Job</th><th>Stage</th><th class="num">Copies</th><th class="num">Mapped</th><th class="num">Map qty</th></tr></thead>
+                    <tbody>
+                    {% for c in cards %}
+                        <tr>
+                            <td><input type="checkbox" name="cards" value="{{ c.pk }}" {% if c.picked %}checked{% endif %} aria-label="Tick {{ c.card_no }}"></td>
+                            <td><a href="{% url 'erp:jobcard_detail' c.pk %}" target="_blank" rel="noopener"><strong>{{ c.card_no }}</strong></a></td>
+                            <td>{{ c.job }}{% if c.size %}<div class="muted small">{{ c.size }}{% if c.gsm %} · {{ c.gsm }}{% endif %}</div>{% endif %}</td>
+                            <td><span class="badge {% if c.stage == 'inward' %}st-repair{% else %}st-active{% endif %}">{% if c.stage == 'inward' %}Waiting{% else %}{{ c.get_stage_display }}{% endif %}</span></td>
+                            <td class="num">{{ c.planned_qty|inr }}</td>
+                            <td class="num">{{ c.mapped|floatformat:"-3" }}</td>
+                            <td class="num"><input type="number" name="qty_{{ c.pk }}" value="{{ c.typed }}" min="0" step="any" class="map-qty" placeholder="0" aria-label="Map qty for {{ c.card_no }}"></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="7" class="empty">{% if customer %}No "Without material" job card for {{ customer.name }}.{% else %}Select a party first{% endif %}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+            </div>
+        </div>
+        <div class="map-bar">
+            <span class="muted" data-map-info>Tick 1+ inward rows and 1+ job cards, then click Map selected.</span>
+            <span class="map-sum">Balance ticked <b data-map-bal>0</b> · Map <b data-map-want>0</b></span>
+            {% if can_edit %}<button type="submit" class="btn btn-accent" data-map-btn {% if not customer %}disabled{% endif %}>Map selected</button>{% endif %}
+        </div>
+    </form>
+</section>
+
+<section class="panel">
+    <div class="panel-head"><h2 class="panel-title">Today mappings</h2></div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Job card no.</th><th>Inward no.</th><th>Material</th><th class="num">Mapped qty</th><th>Mapped by</th><th>Mapped date &amp; time</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            {% for m in today %}
+                <tr>
+                    <td><a href="{% url 'erp:jobcard_detail' m.card_id %}"><strong>{{ m.card.card_no }}</strong></a> <span class="muted small">{{ m.card.job }}</span></td>
+                    <td>{{ m.inward.inward_no }}</td>
+                    <td>{{ m.inward.material }}</td>
+                    <td class="num">{{ m.qty|floatformat:"-3" }} <span class="muted small">{{ m.inward.unit }}</span></td>
+                    <td>{{ m.mapped_by.get_full_name|default:m.mapped_by.username|default:"-" }}</td>
+                    <td class="nowrap">{{ m.mapped_at|date:"d-m-Y H:i" }}</td>
+                    <td>{% if m.approved_at %}<span class="badge st-active">Approved</span>{% else %}<span class="badge st-repair">Waiting approval</span>{% endif %}</td>
+                    <td class="nowrap">{% if can_edit and not m.approved_at %}<form method="post" action="{% url 'erp:mapping_action' m.pk %}" class="inline-form" data-confirm="Delete this mapping?">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" name="action" value="delete" class="btn btn-ghost btn-sm danger-text">Delete</button></form>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8" class="empty">No mappings today.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

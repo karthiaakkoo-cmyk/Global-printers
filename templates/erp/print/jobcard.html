@@ -77,7 +77,7 @@
     </header>
 
     <div class="jc-band">
-        <span>{{ card.machine.name|default:"-" }}</span>
+        <span>{% if card.machine %}{{ card.machine.name }}{% elif card.product_type %}{{ card.product_type.name }}{% else %}-{% endif %}</span>
         <span class="title">{{ card.order_title }}</span>
         <span>{% if card.job_order %}{{ card.job_order.job_no }}{% else %}{{ card.operator.name|default:"-" }}{% endif %}</span>
     </div>
@@ -107,6 +107,7 @@
             <div>
                 <div class="ticks">{% for code, label in card.MATTERS %}<span class="tick{% if card.matter == code %} on{% endif %}"><i></i>{{ label|capfirst }}</span>{% endfor %}</div>
                 <div class="ticks">{% for code, label in card.PLATE_TYPES %}<span class="tick{% if card.plate_type == code %} on{% endif %}"><i></i>{{ label|capfirst }}</span>{% endfor %}</div>
+                {% if card.plate_kind %}<div class="ticks">{% for code, label in card.PLATE_KINDS %}<span class="tick{% if card.plate_kind == code %} on{% endif %}"><i></i>{{ label }}</span>{% endfor %}</div>{% endif %}
             </div>
         </div>
     </div>
@@ -115,6 +116,13 @@
         <span class="sec-title">Paper Details</span>
         <div class="line"><span class="val">{{ card.paper_details|linebreaksbr }}</span></div>
         <div class="line"><b>No. of sheets :</b><span class="val">{{ card.sheets }}</span></div>
+        {% if card.print_colour %}<div class="ticks">{% for code, label in card.PRINT_COLOURS %}<span class="tick{% if card.print_colour == code %} on{% endif %}"><i></i>{{ label }}</span>{% endfor %}</div>{% endif %}
+        {% if card.cut_size_id %}<div class="line"><b>Cutting size :</b><span class="val">{{ card.cut_size }} ({{ card.cut_size.ups }} pieces / sheet)</span><b>Sheets to cut :</b><span class="val">{{ card.cut_sheets|default_if_none:"" }}</span></div>{% endif %}
+        {% if card.cover_size_id %}
+        <div class="line"><b>Cover :</b><span class="val">{{ card.cover_size }}{% if card.cover_paper_id %} · {{ card.cover_paper }} ({{ card.cover_sheet_name }}){% endif %}</span></div>
+        <div class="line"><b>Covers / sheet :</b><span class="val">{% if card.cover_ups %}1 / {{ card.cover_ups }}{% endif %}</span><b>Sheets :</b><span class="val">{{ card.cover_sheets|default_if_none:"" }}</span><b>Die size :</b><span class="val">{{ card.cover_size.die_size }}</span></div>
+        {% endif %}
+        {% if card.route_list %}<div class="line"><b>Work order :</b><span class="val">{% for label, state in card.route_chips %}{% if not forloop.first %} → {% endif %}{{ forloop.counter }}. {{ label }}{% endfor %}</span></div>{% endif %}
     </section>
 
     <section class="jc-sec">

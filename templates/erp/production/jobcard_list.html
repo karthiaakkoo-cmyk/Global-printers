@@ -53,15 +53,28 @@
         <table class="table sheet">
             <thead>
                 <tr>
-                    <th>Job card no.</th><th>Material</th><th>Design</th><th>Date</th><th>Customer</th><th>Job</th><th>Machine</th><th>Operator</th>
-                    <th class="num">Planned qty</th><th class="num">Good copies</th><th class="num">Waste qty</th>
-                    <th class="num">Hours</th><th>Needed by</th><th class="num">Waste %</th><th class="num">Output / hour</th><th></th>
+                    <th class="num">S.No</th><th>Job card no.</th><th>Date</th><th>Customer</th><th>Material name</th><th>Needed by</th>
+                    <th>Processing type</th><th>Plate</th><th>Size</th><th>Paper size</th><th>Side</th><th>GSM</th>
+                    <th class="num">No. of copies</th><th>Remarks</th><th>Material</th><th>Design</th><th></th>
                 </tr>
             </thead>
             <tbody>
             {% for c in page %}
                 <tr class="clickable" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td class="num muted">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
+                    <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
+                    <td>{{ c.customer.name }}</td>
+                    <td>{{ c.job }}{% if c.job_order_id %} <span class="muted small">· quotation linked</span>{% endif %}</td>
+                    <td class="nowrap">{{ c.needed_by|date:"d-M-Y"|default:"-" }}</td>
+                    <td class="nowrap">{{ c.get_processing_type_display|default:"-" }}</td>
+                    <td class="nowrap">{{ c.get_plate_type_display|default:"-" }}{% if c.plate_kind %}<div class="muted small">{{ c.get_plate_kind_display }}</div>{% endif %}</td>
+                    <td class="nowrap">{{ c.size|default:"-" }}</td>
+                    <td class="nowrap">{{ c.get_paper_size_display|default:"-" }}</td>
+                    <td class="nowrap">{{ c.get_sides_display|default:"-" }}</td>
+                    <td class="nowrap">{{ c.gsm|default:"-" }}</td>
+                    <td class="num">{{ c.planned_qty|inr }}</td>
+                    <td class="jc-remark-cell" title="{{ c.notes }}">{{ c.notes|truncatechars:40|default:"-" }}</td>
                     {% with ms=c.material_state ds=c.design_state %}
                     <td class="nowrap"><span class="badge jc-ap jc-ap-{{ ms.1 }}">{% if ms.1 == 'ok' %}✓ {% endif %}{{ ms.0 }}</span></td>
                     <td class="nowrap jc-stage-cell">
@@ -74,22 +87,10 @@
                         {% endif %}
                     </td>
                     {% endwith %}
-                    <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
-                    <td>{{ c.customer.name }}</td>
-                    <td>{{ c.job }}{% if c.job_order_id %} <span class="muted small">· quotation linked</span>{% endif %}</td>
-                    <td>{{ c.machine.name|default:"-" }}</td>
-                    <td>{{ c.operator.name|default:"-" }}</td>
-                    <td class="num">{{ c.planned_qty|inr }}</td>
-                    <td class="num">{% if c.good_qty %}{{ c.good_qty|inr }}{% else %}-{% endif %}</td>
-                    <td class="num">{% if c.good_qty or c.waste_qty %}{{ c.waste_qty|inr }}{% else %}-{% endif %}</td>
-                    <td class="num">{% if c.hours %}{{ c.hours|inr:1 }}{% else %}-{% endif %}</td>
-                    <td class="nowrap">{{ c.needed_by|date:"d-M-Y"|default:"-" }}</td>
-                    <td class="num">{{ c.waste_pct|inr:1 }}%</td>
-                    <td class="num"><strong>{{ c.output_per_hour|inr }}</strong></td>
                     <td class="nowrap">{% if can_edit %}<a href="{% url 'erp:jobcard_edit' c.pk %}">Edit</a> · {% endif %}<a href="{% url 'erp:jobcard_print' c.pk %}" title="Print the A4 job card">Print</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="16" class="empty">No job cards yet. <a href="{% url 'erp:jobcard_create' %}">Add the first one</a>.</td></tr>
+                <tr><td colspan="17" class="empty">No job cards yet. <a href="{% url 'erp:jobcard_create' %}">Add the first one</a>.</td></tr>
             {% endfor %}
             </tbody>
         </table>

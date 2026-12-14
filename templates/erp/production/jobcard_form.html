@@ -25,26 +25,29 @@
             {% include 'erp/partials/field.html' with field=form.product_type %}
             {% include 'erp/partials/field.html' with field=form.job_kind %}
             {% include 'erp/partials/field.html' with field=form.processing_type %}
+            {# Print colour: shown per product type (Master > Product types > Job card layout, see erp.js) #}
+            <div class="jc-pc">{% include 'erp/partials/field.html' with field=form.print_colour %}</div>
             {% include 'erp/partials/field.html' with field=form.plate_type %}
+            {% include 'erp/partials/field.html' with field=form.plate_kind %}
 
             {{ form.job_order }}{% for e in form.job_order.errors %}<small class="error">Quotation: {{ e }}</small>{% endfor %}
-            {% include 'erp/partials/field.html' with field=form.contact_no %}
+            {% if not card %}
+            {# Previous job card: only for Plate = Existing plate (a reprint on the old plate); see erp.js #}
+            <div class="field jc-prev" id="jcPrev" data-url="{% url 'erp:jobcard_customer_jobs' 0 %}"{% if form.plate_type.value != 'old' %} hidden{% endif %}>
+                <label for="jcPrevPick">Previous job card</label>
+                <select id="jcPrevPick" disabled aria-label="Previous job card (reprint)">
+                    <option value="">Pick the customer first</option>
+                </select>
+                <small class="jc-prev-note" hidden>Filled from the previous job ✓</small>
+            </div>
+            {% endif %}
         </div>
     </section>
 
-    {% if not card %}
-    <!-- ===== The customer's earlier jobs, with Reprint (filled by erp.js when a customer is picked) ===== -->
-    <section class="panel jc-block jc-history" id="jcHistory" hidden data-url="{% url 'erp:jobcard_customer_jobs' 0 %}">
-        <h3 class="jc-title">Existing jobs <span class="jc-h-name" data-h-name></span></h3>
-        <div class="jc-scroll">
-        <table class="jc-table jc-h-table">
-            <thead><tr><th>Card no.</th><th>Date</th><th class="jc-wide">Job name</th><th>Size</th><th>Copies</th><th>Total ₹</th><th>Status</th><th></th></tr></thead>
-            <tbody></tbody>
-        </table>
-        </div>
-        <p class="jc-h-empty muted" hidden>No earlier jobs for this customer.</p>
-    </section>
-    {% endif %}
+
+    {# New card: the rest shows once a Product type is picked (it decides which boxes the card needs) #}
+    {% if not card %}<p class="jc-pick-type" id="jcPickType"{% if form.product_type.value and form.job_kind.value %} hidden{% endif %}>Pick the <b>Product type</b> and <b>Job type</b> above to fill in the rest of the job card.</p>{% endif %}
+    <div class="jc-body" id="jcBody"{% if not card %} data-needs-type{% if not form.product_type.value or not form.job_kind.value %} hidden{% endif %}{% endif %}>
 
     <!-- ===== Particulars ===== -->
     <section class="panel jc-block">
@@ -52,72 +55,202 @@
         <div class="jc-scroll">
         <table class="jc-table">
             <thead><tr>
-                <th class="jc-sno">S.No</th><th class="jc-wide">Job name <span class="req">*</span></th><th>Colour</th><th>Size</th><th>GSM</th>
-                <th>No. of copies <span class="req">*</span></th><th>Sheets</th><th>Attachment</th>
-                <th>Total ₹</th><th>Advance ₹</th><th>Balance ₹</th>
+                <th class="jc-sno">S.No</th><th class="jc-wide" data-jc-col="job">Material name <span class="req">*</span></th><th data-jc-col="colour">Print colour</th><th data-jc-col="size">Size</th><th data-jc-section="paper" data-jc-col="paper_size">Paper size</th><th data-jc-section="paper" data-jc-col="sides">Side</th><th data-jc-col="gsm">GSM</th>
+                <th data-jc-col="planned_qty">No. of copies <span class="req">*</span></th><th data-jc-col="attachment">Attachment</th>
+                <th data-jc-col="total_amount">Total ₹</th><th data-jc-col="advance">Advance ₹</th><th>Balance ₹</th>{% if lines %}<th class="jc-act">Action</th>{% endif %}
             </tr></thead>
-            <tbody><tr>
+            <tbody id="jcLines"><tr>
                 <td class="jc-sno">1</td>
                 {% for f in form.particulars %}
-                <td class="{% if f.errors %}has-error{% endif %}{% if forloop.first %} jc-wide{% endif %}{% if f.name == 'attachment' %} jc-file{% endif %}">{% if f.name == 'attachment' %}<label class="jc-file-btn" title="PDF, image, CDR, AI, PSD or ZIP, up to 20 MB">{% include 'erp/partials/icon.html' with name='file' %}<span data-file-name>{% if f.value and f.value.url %}Change file{% else %}Attach file{% endif %}</span><input type="file" name="{{ f.html_name }}" id="{{ f.id_for_label }}"></label>{% if f.value and f.value.url %}<span class="jc-file-now"><a href="{{ f.value.url }}" target="_blank" rel="noopener" title="{{ f.value.name|basename }}">View</a><label><input type="checkbox" name="{{ f.html_name }}-clear"> Remove</label></span>{% endif %}{% else %}{{ f }}{% endif %}{% for e in f.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
+                {% include 'erp/production/_jc_cell.html' %}
                 {% endfor %}
                 <td><div class="jc-ro jc-num" id="cardBalance">₹{{ card.balance|default:0|inr:2 }}</div></td>
-            </tr></tbody>
+                {% if lines %}<td class="jc-act"><button type="button" class="btn btn-accent btn-sm" data-line-add title="One more work for this customer (saved as its own job card)">+ Add</button></td>{% endif %}
+            </tr>
+            {% for lf in lines %}{# "+ Add" rows sent back with an error #}
+            <tr class="jc-line">
+                <td class="jc-sno">{% for hidden in lf.hidden_fields %}{{ hidden }}{% endfor %}<span>{{ forloop.counter|add:1 }}</span></td>
+                {% for f in lf.particulars %}{% include 'erp/production/_jc_cell.html' %}{% endfor %}
+                <td><div class="jc-ro jc-num" data-line-balance>₹0.00</div></td>
+                <td class="jc-act"><button type="button" class="btn btn-ghost btn-sm" data-line-drop title="Remove this row">✕</button></td>
+            </tr>
+            {% endfor %}
+            </tbody>
         </table>
         </div>
-        <div class="jc-paper-more" data-jc-section="paper">
-            <div class="tick-grid jc-ticks">
-                {% include 'erp/partials/field.html' with field=form.paper_size %}
-                {% include 'erp/partials/field.html' with field=form.sides %}
+        {% if lines %}
+        {{ lines.management_form }}
+        <template id="lineRowTpl">{% with lf=lines.empty_form %}
+            <tr class="jc-line">
+                <td class="jc-sno">{% for hidden in lf.hidden_fields %}{{ hidden }}{% endfor %}<span>__n__</span></td>
+                {% for f in lf.particulars %}{% include 'erp/production/_jc_cell.html' %}{% endfor %}
+                <td><div class="jc-ro jc-num" data-line-balance>₹0.00</div></td>
+                <td class="jc-act"><button type="button" class="btn btn-ghost btn-sm" data-line-drop title="Remove this row">✕</button></td>
+            </tr>{% endwith %}</template>
+        <p class="muted jc-line-note">Each row is saved as its own job card for this customer, so it can be mapped on the Inward mapping screen.</p>
+        {% endif %}
+    </section>
+
+    <!-- ===== Cutting size (product types with "Cutting size: Show", e.g. Multi / Single colour offset): the full
+         sheet -> cut into 1/2, 1/4, 1/8 ... -> pieces, and the sheets to cut for the copies (erp.js) ===== -->
+    <section class="panel jc-block jc-cover-box" data-jc-cutsize hidden>
+        <h3 class="jc-title">Cutting</h3>
+        <div class="cv-wrap" id="jcCutCalc">
+            <div class="cv-picks">
+                <div class="jc-cut-slot" data-jc-cut-slot></div>{# the Cutting ticks below move here while this box shows (erp.js) #}
+                <div class="cv-step jc-pre-only">{% include 'erp/partials/field.html' with field=form.cut_size %}</div>
+                <a href="{% url 'erp:master_list' 'cut-sizes' %}" class="muted small jc-pre-only" target="_blank" rel="noopener">Cutting sizes ↗</a>
             </div>
-            {% include 'erp/partials/field.html' with field=form.paper_details %}
+            <p class="cv-hint" data-cv="hint">Pick the <b>Cutting size</b>: the sheets to cut before printing show here.</p>
+            <div class="cv-result cv-flow cv-flow3" data-cv="result" hidden>
+                <div class="cv-stage">
+                    <div class="cv-pic" data-cv="pic-paper"></div>
+                    <span class="cv-label">1 · Paper</span>
+                    <strong data-cv="sheets">—</strong>
+                    <small>full sheets</small>
+                </div>
+                <div class="cv-arrow">➜</div>
+                <div class="cv-stage">
+                    <div class="cv-pic" data-cv="pic-size"></div>
+                    <span class="cv-label">2 · Size</span>
+                    <strong data-cv="ups">—</strong>
+                    <small data-cv="upsnote">—</small>
+                </div>
+                <div class="cv-arrow">➜</div>
+                <div class="cv-stage cv-main">
+                    <div class="cv-pic" data-cv="pic-pieces"></div>
+                    <span class="cv-label">3 · Pieces</span>
+                    <strong data-cv="pieces">—</strong>
+                    <small data-cv="formula">type the No. of copies</small>
+                </div>
+            </div>
+        </div>
+    </section>
+    {{ form.cut_size_map|json_script:"jcCutMap" }}
+    {{ form.cut_size_types|json_script:"jcCutTypes" }}
+
+    <!-- ===== Cover details (Cover job cards): size + paper -> covers per sheet, sheets needed, die size.
+         Sizes and papers come from Master > Cover sizes / Cover papers; worked out in erp.js. ===== -->
+    <section class="panel jc-block jc-cover-box" data-jc-cover hidden>
+        <h3 class="jc-title">Cover details</h3>
+        <div class="cv-wrap" id="jcCoverCalc">
+            <div class="cv-picks">
+                <div class="cv-step"><span class="cv-num">1</span>{% include 'erp/partials/field.html' with field=form.cover_size %}</div>
+                <div class="cv-step"><span class="cv-num">2</span>{% include 'erp/partials/field.html' with field=form.cover_paper %}</div>
+                <a href="{% url 'erp:master_list' 'cover-sizes' %}" class="muted small" target="_blank" rel="noopener">Cover sizes chart ↗</a>
+            </div>
+            <p class="cv-hint" data-cv="hint">Pick the <b>Cover size</b> and <b>Cover paper</b>: the sheets to cut and die size show here.</p>
+            <!-- Paper -> cut into size -> pieces -> die cut: pictures drawn in erp.js -->
+            <div class="cv-result cv-flow" data-cv="result" hidden>
+                <div class="cv-stage">
+                    <div class="cv-pic" data-cv="pic-paper"></div>
+                    <span class="cv-label">1 · Paper</span>
+                    <strong data-cv="sheets">—</strong>
+                    <small data-cv="sheet">—</small>
+                </div>
+                <div class="cv-arrow">➜</div>
+                <div class="cv-stage">
+                    <div class="cv-pic" data-cv="pic-size"></div>
+                    <span class="cv-label">2 · Size</span>
+                    <strong data-cv="ups">—</strong>
+                    <small data-cv="upsnote">—</small>
+                </div>
+                <div class="cv-arrow">➜</div>
+                <div class="cv-stage">
+                    <div class="cv-pic" data-cv="pic-pieces"></div>
+                    <span class="cv-label">3 · Pieces</span>
+                    <strong data-cv="pieces">—</strong>
+                    <small data-cv="formula">type the No. of copies</small>
+                </div>
+                <div class="cv-arrow">➜</div>
+                <div class="cv-stage cv-main">
+                    <div class="cv-pic" data-cv="pic-die"></div>
+                    <span class="cv-label">4 · Die cut</span>
+                    <strong data-cv="die">—</strong>
+                    <small data-cv="dienote">die size</small>
+                </div>
+            </div>
+        </div>
+    </section>
+    {{ form.cover_map|json_script:"jcCoverMap" }}
+
+    <!-- ===== Work order (product types with "Work order: Show"): the departments in the order this job goes. Multi / Single colour: click
+         them in order (or pick a Quick route from Master > Cover routes); Without print: always the fixed order.
+         Each desk's Done sends the card to the next department (JobCard.follow_route). ===== -->
+    <section class="panel jc-block jc-cover-box" data-jc-route hidden>
+        <h3 class="jc-title">Work order</h3>
+        <div class="rt-wrap" id="jcRoute"{% if not card %} data-new{% endif %}>
+            {% if form.route_locked %}
+            <p class="muted small">This job card started before the work order; it goes through the desks as usual.</p>
+            {% else %}
+            <div class="rt-edit" data-rt="edit">
+                <div class="field rt-quick">
+                    <label for="jcRouteQuick">Quick route</label>
+                    <select id="jcRouteQuick">
+                        <option value="">- Pick a route -</option>
+                        {% for r in form.cover_routes %}<option value="{{ r.steps }}">{{ r.name }}</option>{% endfor %}
+                    </select>
+                    <a href="{% url 'erp:master_list' 'cover-routes' %}" class="muted small rt-master" target="_blank" rel="noopener">Work order routes ↗</a>
+                </div>
+                {% include 'erp/partials/field.html' with field=form.route %}
+            </div>
+            <div class="rt-fixed" data-rt="fixed" hidden>
+                <span class="muted small">Without print: always</span>
+                <div class="rt-order"><span class="rt-chip"><i>1</i>Cutting</span><span class="rt-arrow">➜</span><span class="rt-chip"><i>2</i>Die cutting</span><span class="rt-arrow">➜</span><span class="rt-chip"><i>3</i>Making</span></div>
+            </div>
+            {% endif %}
         </div>
     </section>
 
-    <!-- ===== Materials + print details ===== -->
-    <div class="jc-row2">
-        <section class="panel jc-block" data-jc-section="materials">
-            <h3 class="jc-title">Materials needed</h3>
-            {{ materials.management_form }}
-            {% for e in materials.non_form_errors %}<div class="msg msg-error">{{ e }}</div>{% endfor %}
-            <table class="jc-table">
-                <thead><tr><th class="jc-sno">S.No</th><th class="jc-wide">Material</th><th>Qty needed</th><th>Action</th></tr></thead>
-                <tbody>
-                {% for f in materials %}
-                    <tr{% if f.errors %} class="has-error"{% endif %}>
-                        <td class="jc-sno">{{ forloop.counter }}</td>
-                        <td class="jc-wide">{% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}{{ f.item }}{% for e in f.item.errors %}<small class="error">{{ e }}</small>{% endfor %}{% for e in f.non_field_errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
-                        <td>{{ f.qty }}{% for e in f.qty.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
-                        <td>{% if f.instance.pk %}{% if f.instance.issue_id %}<small class="muted">Issued</small>{% else %}<label class="mat-del">{{ f.DELETE }} Remove</label>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </section>
+    <!-- ===== Cutting: before / after printing, or Die cutting for a Cover (the Cutting screen has a tab for each).
+         Cover types show only Die cutting, the others only Before / After (see erp.js and the form's clean). ===== -->
+    <section class="panel jc-block" data-jc-noroute data-jc-cut-home>
+        <h3 class="jc-title">Cutting</h3>
+        <div class="jc-cut-ticks" data-jc-cut-ticks>
+            <label data-jc-cut="normal" title="{{ form.cut_before.help_text }}">{{ form.cut_before }} Before printing</label>
+            <label data-jc-cut="normal" title="{{ form.cut_after.help_text }}">{{ form.cut_after }} After printing</label>
+            <label data-jc-cut="die" title="{{ form.die_cut.help_text }}" hidden>{{ form.die_cut }} Die cutting</label>
+        </div>
+    </section>
 
-        <section class="panel jc-block" data-jc-section="plates">
-            <h3 class="jc-title">Paper and plates</h3>
-            <div class="tick-grid jc-ticks">
-                {% include 'erp/partials/field.html' with field=form.matter %}
-                {% include 'erp/partials/field.html' with field=form.job_type %}
+    <!-- ===== Binding (Materials needed and Paper details are not on the job card) ===== -->
+    <div class="jc-row2 jc-mb">
+        <section class="panel jc-block" data-jc-section="binding">
+            <h3 class="jc-title">Binding details</h3>
+            <div class="jc-bind-grid">
+            <div class="jc-bind-main">
+            <div class="jc-bind">
+                {% include 'erp/partials/field.html' with field=form.numbering %}
+                {% include 'erp/partials/field.html' with field=form.binding_works %}
+                <div class="jc-bnote">{% include 'erp/partials/field.html' with field=form.binding_note %}</div>
+            </div>
+            {% comment %}1st-4th copy and Set from the paper Job Order Form: shown for product types set to "Paper form boxes: Show"
+               (e.g. Multi colour offset); hidden, not removed, for the others so their values are kept.{% endcomment %}
+            <div class="jc-copies jc-multi" data-jc-multi hidden>
+                <div class="jc-copy-cards">
+                    {% for f in form.copy_boxes %}
+                    {% if forloop.last %}
+                    <label class="jc-copy-card jc-copy-set{% if f.errors %} has-error{% endif %}">
+                        <span class="jc-copy-head"><i class="jc-copy-ico">▦</i>{{ f.label }}</span>
+                        {{ f }}
+                        {% for e in f.errors %}<small class="error">{{ e }}</small>{% endfor %}
+                    </label>
+                    {% else %}
+                    {# Click the card to tick the copy; a ticked copy shows its colour dropdown (erp.js) #}
+                    <div class="jc-copy-card jc-copy-tick{% if f.errors %} has-error{% endif %}" data-copy-card>
+                        <span class="jc-copy-head"><i class="jc-copy-dot" data-copy-dot></i>{{ f.label }}</span>
+                        <div class="jc-copy-colour">{{ f }}</div>
+                        {% for e in f.errors %}<small class="error">{{ e }}</small>{% endfor %}
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+            </div>
+            <div class="jc-bind-side" data-jc-due-slot></div>{# Needed by + Remarks move here while Binding shows (erp.js) #}
             </div>
         </section>
     </div>
-
-    <!-- ===== Binding ===== -->
-    <section class="panel jc-block" data-jc-section="binding">
-        <h3 class="jc-title">Binding details</h3>
-        <div class="jc-bind">
-            {% include 'erp/partials/field.html' with field=form.copy_1 %}
-            {% include 'erp/partials/field.html' with field=form.copy_2 %}
-            {% include 'erp/partials/field.html' with field=form.copy_3 %}
-            {% include 'erp/partials/field.html' with field=form.copy_4 %}
-            {% include 'erp/partials/field.html' with field=form.binding_set %}
-            {% include 'erp/partials/field.html' with field=form.numbering %}
-            {% include 'erp/partials/field.html' with field=form.binding_works %}
-            <div class="jc-bnote">{% include 'erp/partials/field.html' with field=form.binding_note %}</div>
-        </div>
-    </section>
 
     {% if card %}
     <!-- ===== After printing (edit only) ===== -->
@@ -137,11 +270,20 @@
     {% endif %}
     {{ phones|json_script:"customerPhones" }}
     {{ form.section_map|json_script:"jcSections" }}
+    {{ form.job_kind_map|json_script:"jcKindDesks" }}
+    {{ form.kind_types_map|json_script:"jcKindTypes" }}
+    {{ form.paper_form_types|json_script:"jcPaperTypes" }}
+    {{ form.cover_form_types|json_script:"jcCoverTypes" }}
+    {{ form.layout_map|json_script:"jcLayout" }}
+    {{ form.size_map|json_script:"jcSizeMap" }}
+    {{ form.route_types|json_script:"jcRouteTypes" }}
 
     <!-- ===== Footer: delivery date, remarks, Submit ===== -->
     <section class="panel jc-block jc-foot">
-        <div class="jc-due">{% include 'erp/partials/field.html' with field=form.needed_by %}</div>
-        <div class="jc-remark">{% include 'erp/partials/field.html' with field=form.notes %}</div>
+        <div class="jc-due-home" data-jc-due-home>
+            <div class="jc-due">{% include 'erp/partials/field.html' with field=form.needed_by %}</div>
+            <div class="jc-remark">{% include 'erp/partials/field.html' with field=form.notes %}</div>
+        </div>
         <div class="jc-buttons">
             {% if card %}
             <a href="{% url 'erp:jobcard_print' card.pk %}" class="btn btn-ghost">Print</a>
@@ -151,5 +293,6 @@
             <button type="submit" class="btn btn-accent jc-submit">Submit</button>
         </div>
     </section>
+    </div>
 </form>
 {% endblock %}

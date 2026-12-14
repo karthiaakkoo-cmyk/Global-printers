@@ -79,10 +79,89 @@ class ProductTypeTests(TestCase):
         page = self.client.get(reverse('erp:jobcard_create'))
         self.assertEqual(page.context['form'].section_map()[str(t.pk)], ['plates', 'binding'])
         html = page.content.decode()
-        for code in ('paper', 'materials', 'plates', 'binding'):
+        for code in ('paper', 'binding'):
             self.assertIn(f'data-jc-section="{code}"', html)
+        self.assertNotIn('data-jc-section="materials"', html)        # Materials needed card removed
+        self.assertNotIn('data-jc-section="plates"', html)          # Paper and plates section removed
         self.assertIn('id="jcSections"', html)
 
+    def test_multicolour_offset_shows_paper_form_boxes(self):
+        from ..models import ProductType
+        multi = ProductType.objects.get(name='Multi colour offset')
+        single = ProductType.objects.get(name='Single colour offset')
+        self.assertTrue(multi.jc_paper_form and single.jc_paper_form)    # set by the migrations
+        self.assertFalse(ProductType.objects.get(name='Digital print').jc_paper_form)
+        page = self.client.get(reverse('erp:jobcard_create'))
+        self.assertEqual(sorted(page.context['form'].paper_form_types()), sorted([str(multi.pk), str(single.pk)]))
+        html = page.content.decode()
+        self.assertIn('id="jcPaperTypes"', html)
+        self.assertEqual(html.count('data-jc-multi hidden'), 1)       # shown by the page script for Multi colour offset
+        for name in ('copy_1', 'copy_4', 'binding_set'):
+            self.assertIn(f'name="{name}"', html)
+        # Print colour column of Paper details: hidden for Multi colour offset only
+        layout = page.context['form'].layout_map()     # "<type>:" = All job types (Master > Job card layout)
+        self.assertIn(['colour', 'Print colour', False], layout[f'{multi.pk}:']['cols'])
+        self.assertIn(['colour', 'Print colour', True], layout.get(f'{single.pk}:', layout[''])['cols'])
+        self.assertIn('<th data-jc-col="colour">Print colour</th>', html)
+        for name in ('plates', 'matter', 'job_type'):
+            self.assertNotIn(f'name="{name}"', html)
+        self.assertNotIn('{#', html)                                  # no template comment shown as text
+        self.assertIn('id="jcPrev" data-url=', html)
+        self.assertRegex(html, r'id="jcPrev"[^>]*hidden')             # Previous job card: only for Existing plate
+        sent_back = self.client.post(reverse('erp:jobcard_create'), {'plate_type': 'old'}).content.decode()   # errors
+        self.assertNotRegex(sent_back, r'id="jcPrev"[^>]*hidden')     # Existing plate picked: shown
+        self.assertNotIn('jcPaperForm', html)                         # same job card layout as before
+        # Master > Product types: Show / Hide per type
+        self.client.post(reverse('erp:master_edit', args=['product-types', multi.pk]),
+                         {'name': multi.name, 'is_active': 'True', 'jc_paper_form': 'False'})
+        multi.refresh_from_db()
+        self.assertFalse(multi.jc_paper_form)
+        self.assertEqual(self.client.get(reverse('erp:jobcard_create')).context['form'].paper_form_types(), [str(single.pk)])
+
+    def test_cover_shows_cover_form_boxes(self):
+        from ..models import ProductType
+        cover = ProductType.objects.get(name='Cover')
+        self.assertTrue(cover.jc_cover_form)                             # set by the migration
+        self.assertFalse(cover.jc_binding)                               # paper Cover form has no binding
+        self.assertFalse(cover.jc_paper_form)
+        page = self.client.get(reverse('erp:jobcard_create'))
+        self.assertEqual(page.context['form'].cover_form_types(), [str(cover.pk)])
+        html = page.content.decode()
+        self.assertIn('id="jcCoverTypes"', html)
+        self.assertEqual(html.count('data-jc-cover hidden'), 1)          # Cover details
+        self.assertEqual(html.count('data-jc-route hidden'), 1)          # Work order
+        self.assertIn('<option value="multi">Multi colour</option>', html)
+        self.assertIn('<option value="none">Without print</option>', html)
+        # Materials needed and Paper details are not on the job card
+        self.assertNotIn('id="matTable"', html)
+        self.assertNotIn('name="paper_details"', html)
+        self.assertNotIn('name="sheets"', html)
+        self.assertNotIn('mat-TOTAL_FORMS', html)
+        # Cutting: Die cutting tick is in the page (shown only for a Cover by the script)
+        self.assertIn('data-jc-cut="die" title', html)
+        self.assertIn('name="die_cut"', html)
+
+    def test_cover_has_only_die_cutting(self):
+        from ..forms.production import JobCardForm
+        from ..models import ProductType
+        cover, other = ProductType.objects.get(name='Cover'), ProductType.objects.filter(jc_cover_form=False).first()
+        form = JobCardForm()
+        form.cleaned_data = {'product_type': cover, 'cut_before': True, 'cut_after': True, 'die_cut': True}
+        data = form.clean()
+        self.assertEqual((data['cut_before'], data['cut_after'], data['die_cut']), (False, False, True))
+        form = JobCardForm()
+        form.cleaned_data = {'product_type': other, 'cut_before': False, 'cut_after': True, 'die_cut': True}
+        data = form.clean()
+        self.assertEqual((data['cut_before'], data['cut_after'], data['die_cut']), (False, True, False))
+
+    def test_cover_without_print_has_no_plate(self):
+        from ..forms.production import JobCardForm
+        from ..models import ProductType
+        cover, other = ProductType.objects.get(name='Cover'), ProductType.objects.filter(jc_cover_form=False).first()
+        for ptype, colour, plate in ((cover, 'none', ''), (cover, 'single', 'old'), (other, 'none', 'old')):
+            form = JobCardForm()
+            form.cleaned_data = {'product_type': ptype, 'print_colour': colour, 'plate_type': 'old'}
+            self.assertEqual(form.clean()['plate_type'], plate)
 
 class JobOrderTypeTests(TestCase):
     def setUp(self):

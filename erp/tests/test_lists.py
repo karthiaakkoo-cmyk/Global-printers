@@ -579,3 +579,24 @@ class OutsourceWorkTypeTests(TestCase):
         self.assertTrue(r.json()['ok'])
         w = self.WorkType.objects.get(name='Pasting')
         self.assertEqual((w.unit, w.usual_days, w.rate), ('copies', 1, Decimal('0')))
+
+
+class ItemNameSizeTests(TestCase):
+    """Items: one name with many sizes, the size written one way, Order optional."""
+    def setUp(self):
+        self.user = User.objects.create_user('ravi', password='Str0ng-Pass-123', is_staff=True)
+        UserProfile.objects.create(user=self.user, mobile='98260 45124', permission=UserProfile.FULL)
+        self.client.force_login(self.user)
+
+    def test_same_name_other_size(self):
+        from ..models import Product
+        url = reverse('erp:master_create', args=['items'])
+        self.client.post(url, {'name': 'Kraft cover', 'size': '9x4', 'unit': 'pcs'})
+        self.client.post(url, {'name': 'Kraft  cover', 'size': '9 X 6', 'unit': 'pcs'})
+        self.assertEqual(list(Product.objects.values_list('name', 'size', 'order')),
+                         [('Kraft cover', '9 x 4', 1), ('Kraft cover', '9 x 6', 2)])
+        self.assertEqual(str(Product.objects.get(size='9 x 6')), 'Kraft cover 9 x 6')
+        r = self.client.post(url, {'name': 'kraft cover 9 x 4'})
+        self.assertIn('already in your items', r.context['form'].errors['name'][0])
+        r = self.client.post(url, {'name': 'Kraft cover', 'size': '9*6'})
+        self.assertIn('already in your items', r.context['form'].errors['name'][0])

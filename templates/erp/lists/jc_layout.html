@@ -1,0 +1,59 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}Job card layout{% endblock %}
+{% block heading %}Job card layout{% endblock %}
+{% block subheading %}Pick the Product type, then the Job type: set which job card boxes show, their order and names{% endblock %}
+
+{% block content %}
+{# Master > Job card layout: Product type -> Job type (or All job types) -> the header boxes and Paper details columns. #}
+<section class="item-sheet">
+    <div class="item-grid">
+        <form method="get" class="lead-sec jl-pick" id="jlPick">
+            <h3 class="sec-head">Which job card</h3>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="jlType">Product type <span class="req">*</span></label>
+                    <select name="type" id="jlType" data-jl-pick>
+                        <option value="">- Select product type -</option>
+                        {% for t in types %}<option value="{{ t.pk }}" {% if ptype and t.pk == ptype.pk %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="jlKind">Job type</label>
+                    <select name="kind" id="jlKind" data-jl-pick {% if not ptype %}disabled{% endif %}>
+                        <option value="">All job types</option>
+                        {% for k in kinds %}<option value="{{ k.pk }}" {% if kind and k.pk == kind.pk %}selected{% endif %}>{{ k.name }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <p class="muted small">"All job types" is used by every job type of this product type that has no layout of its own.</p>
+        </form>
+
+        <div class="lead-sec jl-saved">
+            <h3 class="sec-head">Saved layouts</h3>
+            {% if saved %}
+            <div class="jl-chips">
+                {% for l in saved %}<a class="jl-chip{% if l.on %} on{% endif %}" href="?type={{ l.product_type_id }}{% if l.job_type_id %}&amp;kind={{ l.job_type_id }}{% endif %}">{{ l.product_type }} <small>· {{ l.job_type|default:"All job types" }}</small></a>{% endfor %}
+            </div>
+            {% else %}<p class="muted small">None yet.</p>{% endif %}
+        </div>
+
+        {% if ptype %}
+        <form method="post" class="lead-sec pt-layout" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="type" value="{{ ptype.pk }}">
+            {% if kind %}<input type="hidden" name="kind" value="{{ kind.pk }}">{% endif %}
+            <h3 class="sec-head">{{ ptype.name }} · {{ kind|default:"All job types" }}</h3>
+            {% if source %}<p class="jl-note">{{ source }}</p>{% endif %}
+            {% include 'erp/partials/field.html' with field=form.layout %}
+            <div class="form-actions">
+                <button type="submit" class="btn btn-accent">Save layout</button>
+                {% if own and kind %}<button type="submit" name="reset" value="1" class="btn btn-ghost">Use "All job types" layout</button>{% endif %}
+            </div>
+        </form>
+        {% else %}
+        <p class="jc-pick-type jl-empty">Pick the <b>Product type</b> above to set its job card layout.</p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

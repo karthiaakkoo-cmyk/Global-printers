@@ -37,14 +37,14 @@
     <div class="table-wrap">
         <table class="table sheet">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>PO no.</th><th>Date</th><th>For job card</th><th>Supplier</th><th>Item</th><th class="num">Qty</th><th>UOM</th>
                     <th class="num">Rate ₹</th><th class="num">Amount ₹</th><th>Expected on</th><th>Status</th><th>Bill</th>
                 </tr>
             </thead>
             <tbody>
             {% for x in page %}
-                <tr class="clickable" data-href="{% url 'erp:po_edit' x.pk %}">
+                <tr class="clickable" data-href="{% url 'erp:po_edit' x.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td class="nowrap"><a href="{% url 'erp:po_edit' x.pk %}"><strong>{{ x.po_no }}</strong></a></td>
                     <td class="nowrap">{{ x.date|date:"d-M-Y" }}</td>
                     <td>{% if x.job_card %}<a href="{% url 'erp:jobcard_detail' x.job_card.pk %}"><strong>{{ x.job_card.card_no }}</strong></a><small class="dk-sub">{{ x.job_card.job }} · {{ x.job_card.customer.name }}</small>{% else %}<span class="muted">General stock</span>{% endif %}</td>
@@ -71,7 +71,7 @@
                     <td class="nowrap">{% if x.purchase %}<a href="{% url 'erp:purchase_edit' x.purchase.pk %}">{{ x.purchase.bill_no }}</a>{% else %}—{% endif %}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="12" class="empty">No purchase orders{% if f.q or f.status or f.supplier %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:po_create' %}">Add the first one</a>.{% endif %}</td></tr>
+                <tr><td colspan="13" class="empty">No purchase orders{% if f.q or f.status or f.supplier %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:po_create' %}">Add the first one</a>.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

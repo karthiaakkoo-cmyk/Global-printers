@@ -57,7 +57,7 @@
     <div class="table-wrap">
         <table class="table sheet">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>Date</th><th>Name / company</th><th>Phone</th><th>City</th><th>Source</th><th>Wants</th>
                     <th class="num">Expected value ₹</th><th>Stage</th><th>Handled by</th><th>Next follow-up</th><th>Note</th>
                     <th class="num">Days open</th><th>Follow-up</th><th></th>
@@ -65,7 +65,7 @@
             </thead>
             <tbody>
             {% for x in page %}
-                <tr class="clickable" data-href="{% url 'erp:lead_detail' x.pk %}">
+                <tr class="clickable" data-href="{% url 'erp:lead_detail' x.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td class="nowrap">{{ x.date|date:"d-M-Y" }}</td>
                     <td><a href="{% url 'erp:lead_detail' x.pk %}"><strong>{{ x.name }}</strong></a> <span class="muted small" data-cell="customer">{% if x.customer_id %}· customer{% endif %}</span></td>
                     <td class="nowrap">{% if x.phone %}{% include 'erp/partials/phone.html' with n=x.phone %}{% else %}-{% endif %}</td>
@@ -95,7 +95,7 @@
                     <td class="nowrap">{% if can_edit %}<a href="{% url 'erp:lead_edit' x.pk %}">Edit</a>{% endif %}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="14" class="empty">No leads{% if querystring %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:lead_create' %}">Add the first one</a>.{% endif %}</td></tr>
+                <tr><td colspan="15" class="empty">No leads{% if querystring %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:lead_create' %}">Add the first one</a>.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

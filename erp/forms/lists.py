@@ -2,6 +2,7 @@
 One form per list. Each one is used by the generic list / create / edit pages in views/lists.py.
 """
 import re
+import json
 from decimal import Decimal
 
 from django.utils.html import format_html, format_html_join
@@ -11,8 +12,8 @@ from django.db.models import Q
 
 from ..phones import protect_phones
 from .common import PartyChecksMixin, paper_dropdown
-from ..models import (BusinessCategory, City, CostComponent, Finish, Product, ProductCategory, PaperType, ProductType, ProductSection, ProductSubCategory, Country, Department, District, IndustrySector, LeadProduct, LeadSource,
-                      ItemCategory, ItemSection, ItemSubCategory, JobType, Machine, MachineType, Operator, OperatorType, OutsourceWorkType, Position, Region, State, StockItem, StockPlace, Supplier,
+from ..models import (CoverPaper, CoverRoute, CoverSize, CutSize, BusinessCategory, City, CostComponent, Finish, Product, ProductCategory, PaperType, ProductType, ProductSection, ProductSubCategory, Country, Department, District, IndustrySector, LeadProduct, LeadSource,
+                      ItemCategory, ItemSection, ItemSubCategory, JobCardLayout, JobType, Machine, MachineType, Operator, OperatorType, OutsourceWorkType, Position, Region, State, StockItem, StockPlace, Supplier,
                       TeamMember)
 from ..models import ZERO
 from ..models.purchase import MAX_UPLOAD_MB
@@ -40,18 +41,85 @@ class ProductTypeForm(forms.ModelForm):
 
     class Meta:
         model = ProductType
-        fields = ['name', 'description', 'is_active'] + [f for _, f, _ in ProductType.JOB_SECTIONS]
+        fields = ['name', 'description', 'is_active'] + [f for _, f, _ in ProductType.JOB_SECTIONS] + [
+            'jc_paper_form', 'jc_cover_form', 'jc_cut_size', 'jc_route', 'route_default', 'job_types']
         labels = {'name': 'Product type name'}
         widgets = {'name': forms.TextInput(attrs={'placeholder': 'Enter product type name'}),
                    'description': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Enter description'})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Job types the job card's Job type dropdown lists for this type (none picked = all of them)
+        from ..models import JobType
+        jt = self.fields['job_types']
+        jt.queryset = JobType.objects.filter(Q(is_active=True) | Q(pk__in=self.instance.job_types.all() if self.instance.pk else []))
+        jt.widget = forms.SelectMultiple(attrs={'data-placeholder': 'All job types (pick to limit)'})
+        jt.widget.choices = jt.choices
         # Which job card sections this type needs: Show / Hide
         for _, name, label in ProductType.JOB_SECTIONS:
             self.fields[name] = forms.TypedChoiceField(
                 label=f'Job card: {label}', choices=[(True, 'Show'), (False, 'Hide')],
                 coerce=lambda v: v in (True, 'True'), initial=True, required=False, empty_value=True)
+        # Extra boxes from the paper Job Order Form (1st-4th copy, set)
+        self.fields['jc_paper_form'] = forms.TypedChoiceField(
+            label='Job card: paper form boxes', choices=[(False, 'Hide'), (True, 'Show')],
+            coerce=lambda v: v in (True, 'True'), initial=False, required=False, empty_value=False,
+            help_text='Show = the job card also asks 1st-4th copy and Set (Binding details)')
+        # Extra box from the paper Cover Job Order Form (Multi / Single colour)
+        self.fields['jc_cover_form'] = forms.TypedChoiceField(
+            label='Job card: cover form boxes', choices=[(False, 'Hide'), (True, 'Show')],
+            coerce=lambda v: v in (True, 'True'), initial=False, required=False, empty_value=False,
+            help_text='Show = the job card also shows Cover details (size, paper, sheets, die)')
+        # Cutting size (1/2, 1/4, 1/8 ...): the job card works out the full sheets to cut
+        self.fields['jc_cut_size'] = forms.TypedChoiceField(
+            label='Job card: Cutting size', choices=[(False, 'Hide'), (True, 'Show')],
+            coerce=lambda v: v in (True, 'True'), initial=False, required=False, empty_value=False,
+            help_text='Show = the job card asks the cutting size (Master > Cutting sizes) and shows the sheets to cut')
+        # Work order: the departments in order, each desk's Done sends the job to the next
+        self.fields['jc_route'] = forms.TypedChoiceField(
+            label='Job card: Work order', choices=[(False, 'Hide'), (True, 'Show')],
+            coerce=lambda v: v in (True, 'True'), initial=False, required=False, empty_value=False,
+            help_text='Show = the job card asks the departments in order (instead of the Cutting ticks)')
+        from ..models.products import COVER_STEPS
+        self.fields['route_default'].widget = forms.TextInput(attrs={'data-route-pick': '1', 'data-steps': json.dumps(COVER_STEPS)})
+        self.fields['route_default'].help_text = 'Filled in on a new job card of this type (it can be changed there)'
+
+    def clean_route_default(self):
+        from ..models.products import route_steps
+        return ','.join(route_steps(self.cleaned_data.get('route_default')))
+
+
+class JobCardLayoutForm(forms.Form):
+    """Master > Job card layout: the order, names and Show / Hide of the job card's header boxes and Paper details
+    columns for one Product type + Job type (erp.js editor on the hidden box)."""
+    layout = forms.CharField(label='Job card layout', required=False,
+                             widget=forms.HiddenInput(attrs={'data-jc-layout': '1'}),
+                             help_text='Use ↑ ↓ to change the order, type a new name, untick to hide. '
+                                       'Blank name = the usual name.')
+
+    def __init__(self, *args, layout=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial['layout'] = json.dumps(self.editor_rows(layout))
+
+    @staticmethod
+    def editor_rows(raw):
+        """Layout with the usual names and which boxes must show, for the editor."""
+        data, out = JobCardLayout.normalize_layout(raw), {}
+        for group, title, boxes in JobCardLayout.JC_GROUPS:
+            known = {code: (name, must) for code, name, must, _ in boxes}
+            out[group] = {'title': title, 'rows': [{**r, 'name': known[r['key']][0], 'must': known[r['key']][1]}
+                                                   for r in data[group]]}
+        return out
+
+    def clean_layout(self):
+        raw = self.cleaned_data.get('layout') or ''
+        try:
+            data = json.loads(raw) if raw else {}
+        except ValueError:
+            data = {}
+        if isinstance(data, dict):        # the editor sends {group: {'rows': [...]}}
+            data = {g: (v.get('rows') if isinstance(v, dict) else v) for g, v in data.items()}
+        return JobCardLayout.normalize_layout(data)
 
 
 class PaperTypeForm(forms.ModelForm):
@@ -65,6 +133,80 @@ class PaperTypeForm(forms.ModelForm):
         labels = {'name': 'Paper type name'}
         widgets = {'name': forms.TextInput(attrs={'placeholder': 'e.g. Maplitho, Art card, Duplex board'}),
                    'description': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Enter description (GSM range, use ...)'})}
+
+
+class CoverSizeForm(forms.ModelForm):
+    """Cover size: how many covers one White / Buff and one Kraft sheet gives, and the die size."""
+    is_active = forms.TypedChoiceField(label='Status', choices=ACTIVE_CHOICES, initial=True,
+                                       coerce=lambda v: v in (True, 'True'))
+
+    class Meta:
+        model = CoverSize
+        fields = ['name', 'ups_white', 'ups_kraft', 'die_size', 'order', 'is_active']
+        labels = {'name': 'Cover size', 'ups_white': 'White / Buff sheet 58.5 x 91: covers per sheet',
+                  'ups_kraft': 'Kraft sheet 91 x 117: covers per sheet'}
+        widgets = {'name': forms.TextInput(attrs={'placeholder': 'e.g. 9 x 4'}),
+                   'die_size': forms.TextInput(attrs={'placeholder': 'e.g. 10.5 x 8.5'})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ('ups_white', 'ups_kraft'):
+            self.fields[name].widget.attrs.update({'min': '1', 'placeholder': 'e.g. 8 for 1/8'})
+
+
+class CutSizeForm(forms.ModelForm):
+    """Cutting size: name (1/8), pieces from one full sheet, and pieces across for the job card picture."""
+    is_active = forms.TypedChoiceField(label='Status', choices=ACTIVE_CHOICES, initial=True,
+                                       coerce=lambda v: v in (True, 'True'))
+
+    class Meta:
+        model = CutSize
+        fields = ['name', 'ups', 'cols', 'order', 'is_active']
+        labels = {'name': 'Cutting size'}
+        widgets = {'name': forms.TextInput(attrs={'placeholder': 'e.g. 1/8'})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['ups'].widget.attrs.update({'min': '1', 'placeholder': 'e.g. 8'})
+        self.fields['cols'].widget.attrs.update({'min': '1', 'placeholder': 'Auto'})
+
+    def clean(self):
+        data = super().clean()
+        if data.get('ups') and data.get('cols') and data['cols'] > data['ups']:
+            self.add_error('cols', 'Cannot be more than the pieces per sheet.')
+        return data
+
+
+class CoverRouteForm(forms.ModelForm):
+    """Cover route: a ready-made Work order for Cover job cards (click the departments in order)."""
+    is_active = forms.TypedChoiceField(label='Status', choices=ACTIVE_CHOICES, initial=True,
+                                       coerce=lambda v: v in (True, 'True'))
+
+    class Meta:
+        model = CoverRoute
+        fields = ['name', 'steps', 'is_default', 'order', 'is_active']
+        labels = {'name': 'Route name'}
+        widgets = {'name': forms.TextInput(attrs={'placeholder': 'e.g. Cut first'}),
+                   'steps': forms.TextInput(attrs={'data-route-pick': '1'})}
+
+    def clean_steps(self):
+        from ..models.products import route_steps
+        steps = route_steps(self.cleaned_data.get('steps'))
+        if not steps:
+            raise forms.ValidationError('Click at least one department.')
+        return ','.join(steps)
+
+
+class CoverPaperForm(forms.ModelForm):
+    """Cover paper: name and the sheet it is cut from (White / Buff 58.5 x 91 or Kraft 91 x 117)."""
+    is_active = forms.TypedChoiceField(label='Status', choices=ACTIVE_CHOICES, initial=True,
+                                       coerce=lambda v: v in (True, 'True'))
+
+    class Meta:
+        model = CoverPaper
+        fields = ['name', 'sheet', 'order', 'is_active']
+        labels = {'name': 'Cover paper'}
+        widgets = {'name': forms.TextInput(attrs={'placeholder': 'e.g. Kraft 70 gsm, Manila cover'})}
 
 
 class JobTypeForm(forms.ModelForm):
@@ -145,7 +287,7 @@ class MachineForm(forms.ModelForm):
     class Meta:
         model = Machine
         fields = ['name', 'machine_type', 'make', 'model_no', 'serial_no',
-                  'colours', 'coating_unit', 'max_sheet_size', 'min_sheet_size', 'min_gsm', 'max_gsm',
+                  'colours', 'plate_kinds', 'coating_unit', 'max_sheet_size', 'min_sheet_size', 'min_gsm', 'max_gsm',
                   'speed_per_hour', 'day_target',
                   'purchase_date', 'last_service', 'next_service', 'service_contact', 'note',
                   'order']
@@ -214,7 +356,7 @@ class OperatorForm(forms.ModelForm):
             'name': forms.TextInput(attrs={'placeholder': 'e.g. Mahesh'}),
             'mobile': forms.TextInput(attrs={'placeholder': '98765 43210', 'inputmode': 'tel'}),
             'alt_mobile': forms.TextInput(attrs={'placeholder': 'Optional', 'inputmode': 'tel'}),
-            'machines': forms.CheckboxSelectMultiple,
+            'machines': forms.SelectMultiple(attrs={'data-placeholder': 'Select machines (pick one or more)'}),
             'joining_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'address': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Door no., street, area, town'}),
             'emergency_name': forms.TextInput(attrs={'placeholder': 'e.g. wife / father'}),
@@ -540,29 +682,30 @@ class PriceListField(forms.Field):
 class ProductForm(TreeFieldsMixin, forms.ModelForm):
     """Item creation (what you make and sell): details, group (section > category > sub-category),
     how it is made, selling. The code (IT-0001) is given on save."""
-    price_list = PriceListField(label='Price list', required=False)
-
     class Meta:
         model = Product
-        fields = ['name', 'section', 'category', 'sub_category', 'size', 'paper', 'gsm', 'colours', 'sides', 'finishing', 'machine',
-                  'unit', 'pack_qty', 'hsn_code', 'gst_percent', 'sale_rate', 'price_list', 'extra_qty', 'extra_price',
+        fields = ['name', 'section', 'category', 'sub_category', 'size', 'paper', 'gsm', 'gsm_unit', 'colours', 'sides', 'finishing', 'machine',
+                  'unit', 'pack_qty', 'hsn_code', 'gst_percent', 'sale_rate',
                   'note', 'order']
         widgets = {
-            'name': forms.TextInput(attrs={'placeholder': 'e.g. Kraft cover 10.5 x 4.5'}),
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. Kraft cover'}),
             'size': forms.TextInput(attrs={'placeholder': '10.5 x 4.5, A4, 1/8 demy ...', 'list': 'sizeNames'}),
             'gsm': forms.NumberInput(attrs={'placeholder': 'e.g. 80', 'min': '1'}),
+            'gsm_unit': forms.Select(attrs={'data-no-search': '', 'class': 'gsm-unit', 'aria-label': 'GSM unit'}),
             'unit': forms.TextInput(attrs={'placeholder': 'pcs, book, pad, box ...', 'list': 'unitNames'}),
             'pack_qty': forms.NumberInput(attrs={'placeholder': 'e.g. 250', 'min': '1'}),
-            'extra_qty': forms.NumberInput(attrs={'placeholder': 'e.g. 1000', 'min': '1'}),
-            'extra_price': forms.NumberInput(attrs={'placeholder': 'e.g. 450', 'min': '0', 'step': 'any'}),
             'hsn_code': forms.TextInput(attrs={'placeholder': 'e.g. 4817'}),
             'note': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Anything to remember about this item'}),
             **TREE_WIDGETS,
         }
 
+    def clean_gsm_unit(self):
+        return self.cleaned_data.get('gsm_unit') or 'gsm'
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         inst = self.instance
+        self.fields['gsm_unit'].required = False          # blank = gsm
         self.setup_tree()
         paper_dropdown(self, 'Select paper / board')
         self.fields['machine'].queryset = Machine.objects.filter(Q(is_active=True) | Q(pk=inst.machine_id))
@@ -574,22 +717,41 @@ class ProductForm(TreeFieldsMixin, forms.ModelForm):
             self.fields[name].required = False
         for name in ('gst_percent', 'sale_rate'):
             self.fields[name].widget.attrs.update({'step': 'any', 'min': '0'})
+        self.fields['name'].help_text = 'Without the size (the size has its own box): one name can have many sizes'
+        self.fields['order'].required = False            # blank = after the last item
+        self.fields['order'].help_text = 'Place in the item lists (blank = at the end)'
 
     def clean_name(self):
-        name = ' '.join(self.cleaned_data['name'].split())
-        if Product.objects.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
-            raise forms.ValidationError(f'{name} is already in your items.')
-        return name
+        return ' '.join(self.cleaned_data['name'].split())
+
+    def clean_size(self):
+        """'9x4', '9 X 4', '9*4' -> '9 x 4' (one way of writing a size)."""
+        size = ' '.join((self.cleaned_data.get('size') or '').split())
+        m = re.fullmatch(r'(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)', size)
+        return f'{m.group(1)} x {m.group(2)}' if m else size
+
+    def clean_order(self):
+        order = self.cleaned_data.get('order')
+        if order is None:
+            last = Product.objects.exclude(pk=self.instance.pk).order_by('-order').values_list('order', flat=True).first()
+            order = (last or 0) + 1
+        return order
+
+    def _check_same_item(self, data):
+        """Same name + size is the same item, however it is typed ('Kraft cover 9 x 6' with no size =
+        'Kraft cover' + size 9 x 6)."""
+        name = data.get('name')
+        if not name or {'name', 'size'} & set(self.errors):
+            return
+        key = ''.join(str(Product(name=name, size=data.get('size') or '')).split()).lower()
+        for other in Product.objects.exclude(pk=self.instance.pk).only('name', 'size'):
+            if ''.join(str(other).split()).lower() == key:
+                self.add_error('name', f'{other} is already in your items.')
+                return
 
     def clean(self):
         data = self.clean_tree(super().clean())
-        extra_qty, extra_price = data.get('extra_qty'), data.get('extra_price')
-        if (extra_qty is None) != (extra_price is None) and not {'extra_qty', 'extra_price'} & set(self.errors):
-            self.add_error('extra_price' if extra_qty else 'extra_qty', 'Type both: how many extra copies and their price.')
-        elif extra_qty and not data.get('price_list') and 'price_list' not in self.errors:
-            self.add_error('price_list', 'Add the first row (e.g. up to 1000 copies ₹2400) before the extra price.')
-        if extra_price is not None and extra_price < 0:
-            self.add_error('extra_price', 'Cannot be below 0.')
+        self._check_same_item(data)
         defaults = {'colours': Product.SINGLE, 'sides': Product.ONE_SIDE, 'gst_percent': Decimal('18'),
                     'sale_rate': Decimal('0')}
         for name, default in defaults.items():

@@ -30,14 +30,14 @@
     <div class="table-wrap">
         <table class="table sheet">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>Job card</th><th>Date</th><th>Customer</th><th>Item</th><th>Machine / place</th>
                     <th class="num">Total (issued)</th><th class="num">Balance (stock left)</th><th>UOM</th>
                 </tr>
             </thead>
             <tbody>
             {% for m in page %}
-                <tr>
+                <tr><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td class="nowrap">{% if m.card %}<a href="{% url 'erp:jobcard_detail' m.card.pk %}"><strong>{{ m.card.card_no }}</strong></a>{% else %}{{ m.ref|default:"—" }}{% endif %}</td>
                     <td class="nowrap">{{ m.date|date:"d-M-Y" }}</td>
                     <td>{% if m.card %}{{ m.card.customer.name }}{% else %}{{ m.party|default:"—" }}{% endif %}</td>
@@ -48,7 +48,7 @@
                     <td>{{ m.item.unit }}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="8" class="empty">No consuming entries{% if f.q or f.item or f.month %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:consumption_create' %}">Add the first one</a>.{% endif %}</td></tr>
+                <tr><td colspan="9" class="empty">No consuming entries{% if f.q or f.item or f.month %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:consumption_create' %}">Add the first one</a>.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

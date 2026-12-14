@@ -32,12 +32,12 @@
     <div class="table-wrap">
         <table class="table sheet">
             <thead>
-                <tr><th>Date</th><th>Job no.</th><th class="num">Amount ₹</th><th>Mode</th><th>Ref / UTR / cheque no.</th><th>Note</th>
+                <tr><th class="num">S.No</th><th>Date</th><th>Job no.</th><th class="num">Amount ₹</th><th>Mode</th><th>Ref / UTR / cheque no.</th><th>Note</th>
                     <th>Customer</th><th class="num">Job total ₹</th><th class="num">Job balance now ₹</th><th></th></tr>
             </thead>
             <tbody>
             {% for p in page %}
-                <tr>
+                <tr><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td class="nowrap">{{ p.date|date:"d-M-Y" }}</td>
                     <td><a href="{% url 'erp:job_detail' p.job_id %}">{{ p.job.job_no }}</a></td>
                     <td class="num"><strong>₹{{ p.amount|inr }}</strong></td>
@@ -50,7 +50,7 @@
                     <td><a href="{% url 'erp:payment_edit' p.pk %}">Edit</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="10" class="empty">No payments yet. <a href="{% url 'erp:payment_create' %}">Add the first one</a>.</td></tr>
+                <tr><td colspan="11" class="empty">No payments yet. <a href="{% url 'erp:payment_create' %}">Add the first one</a>.</td></tr>
             {% endfor %}
             </tbody>
         </table>

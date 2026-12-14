@@ -1,0 +1,66 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}{{ size.name }} cover stock{% endblock %}
+{% block heading %}{{ size.name }} cover stock{% endblock %}
+{% block subheading %}Every In (+) and Out (−) of {{ size.name }} covers by date{% if size.die_size %} · Die size {{ size.die_size }}{% endif %}{% endblock %}
+
+{% block content %}
+{% if can_edit %}
+<section class="panel cv-panel">
+    <div class="panel-head"><h2 class="panel-title">Add In / Out</h2></div>
+    <form method="post" class="cv-add" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="cv-add-grid">
+            {% include 'erp/partials/field.html' with field=form.date %}
+            {% include 'erp/partials/field.html' with field=form.paper %}
+            {% include 'erp/partials/field.html' with field=form.way %}
+            {% include 'erp/partials/field.html' with field=form.count %}
+            {% include 'erp/partials/field.html' with field=form.note %}
+            {% include 'erp/partials/field.html' with field=form.job_card %}
+            <div class="cv-add-btn"><button type="submit" class="btn btn-accent">Save</button></div>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="panel cv-panel">
+    <div class="panel-head">
+        <h2 class="panel-title">{{ size.name }} cover stock details</h2>
+        <div class="head-btns">
+            <form method="get" action="" class="cv-jump" onchange="location.href=this.querySelector('select').value">
+                <select aria-label="Another size" data-no-search>
+                    {% for s in sizes %}<option value="{% url 'erp:cover_stock_size' s.pk %}" {% if s.pk == size.pk %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                </select>
+            </form>
+            <a href="{% url 'erp:cover_stock' %}" class="btn btn-ghost btn-sm">← All sizes</a>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">Print</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="table cv-table">
+            <thead>
+                <tr><th>S.no</th><th>Date</th>{% for p in papers %}<th class="num">{{ p.name }}</th>{% endfor %}<th>Note</th><th>Job card</th>{% if can_edit %}<th></th>{% endif %}</tr>
+            </thead>
+            <tbody>
+            {% for l in lines %}
+                <tr>
+                    <td>{{ forloop.counter }}</td>
+                    <td class="nowrap"><strong>{{ l.date|date:"d.m.Y" }}</strong></td>
+                    {% for n in l.cells %}<td class="num{% if n and n < 0 %} cv-out{% endif %}">{% if n is not None %}{{ n|inr:0 }}{% endif %}</td>{% endfor %}
+                    <td>{{ l.note }}</td>
+                    <td>{% if l.job_card %}<a href="{% url 'erp:jobcard_detail' l.job_card_id %}">{{ l.job_card.card_no }}</a>{% endif %}</td>
+                    {% if can_edit %}<td class="nowrap"><form method="post" action="{% url 'erp:cover_stock_delete' l.pk %}" class="inline-form">{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm danger-text" data-confirm-click="Delete this line?">Delete</button></form></td>{% endif %}
+                </tr>
+            {% empty %}
+                <tr><td colspan="{{ papers|length|add:5 }}" class="empty">No In / Out for {{ size.name }} yet.</td></tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr><th></th><th>TOTAL</th>{% for n in totals %}<th class="num{% if n > 0 %} cv-in{% endif %}">{{ n|inr:0 }}</th>{% endfor %}<th></th><th></th>{% if can_edit %}<th></th>{% endif %}</tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -31,14 +31,14 @@
     <div class="table-wrap">
         <table class="table sheet dk-table">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th><th class="num">Good copies</th>
                     <th>Binding work</th><th>Notes</th><th class="num">Finished qty</th><th></th>
                 </tr>
             </thead>
             <tbody>
             {% for c in page %}
-                <tr class="clickable{% if c.late and c.stage == 'cut' or c.late and c.stage == 'binding' %} row-late{% endif %}{% if c.stage != 'cut' and c.stage != 'binding' %} dk-row-done{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                <tr class="clickable{% if c.late and c.stage == 'cut' or c.late and c.stage == 'binding' %} row-late{% endif %}{% if c.stage != 'cut' and c.stage != 'binding' %} dk-row-done{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
                     {% if c.stage == 'cut' %}
                     <td><span class="dk-stage dk-s-cut">Waiting</span>
@@ -92,7 +92,7 @@
                     {% endif %}
                 </tr>
             {% empty %}
-                <tr><td colspan="10" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to bind. Jobs come here when cutting is Done.{% endif %}</td></tr>
+                <tr><td colspan="11" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to bind. Jobs come here when cutting is Done.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

@@ -81,6 +81,7 @@
                 <button type="button" role="tab" data-tab="payments" aria-selected="false">Payments <em>{{ counts.payments }}</em></button>
                 <button type="button" role="tab" data-tab="cards" aria-selected="false">Job cards <em>{{ counts.cards }}</em></button>
                 <button type="button" role="tab" data-tab="leads" aria-selected="false">Enquiries <em>{{ counts.leads }}</em></button>
+                <button type="button" role="tab" data-tab="rates" aria-selected="false">Rate master <em>{{ counts.rates }}</em></button>
                 <span class="cp-tab-ink" aria-hidden="true"></span>
             </nav>
 
@@ -277,6 +278,49 @@
                         </tbody>
                     </table>
                 </div>
+            </section>
+
+            {# Rate master: the customer's agreed rate per product type, and its last changes #}
+            <section class="cp-panel cp-card cp-rates" data-tab-panel="rates" hidden>
+                <div class="cp-card-head"><h3>Rate master</h3><a href="{% url 'erp:customer_edit' c.pk %}">Edit rates</a></div>
+                <div class="cp-rate-method">
+                    <span>Pricing method</span>
+                    <strong class="cp-rate-pill{% if c.pricing_method == 'item' %} is-item{% endif %}">{{ c.get_pricing_method_display }}</strong>
+                    <small class="muted">{% if c.pricing_method == 'item' %}Quotation price comes from the item price list.{% else %}Quotation price = Rate master rate × qty.{% endif %}</small>
+                </div>
+                {% if rates %}
+                <div class="cp-rate-grid">
+                    {% for r in rates %}
+                    <div class="cp-rate-card" style="--i: {{ forloop.counter0 }}">
+                        <span class="cp-rate-no">{{ forloop.counter }}</span>
+                        <span class="cp-rate-type">{{ r.product_type.name }}</span>
+                        <strong class="cp-rate-val">₹{{ r.rate|floatformat:"-3" }}</strong>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="empty cp-rate-empty">No rates set yet. <a href="{% url 'erp:customer_edit' c.pk %}">Add them on the customer form</a>.</p>
+                {% endif %}
+                {% if rate_history %}
+                <h4 class="cp-rate-sub">Last changes</h4>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th>Date</th><th>Product type</th><th>What</th><th class="num">Old rate ₹</th><th class="num">New rate ₹</th><th>By</th></tr></thead>
+                        <tbody>
+                        {% for h in rate_history %}
+                            <tr>
+                                <td class="nowrap">{{ h.changed_at|date:"d-M-Y h:i A" }}</td>
+                                <td>{{ h.product_type.name|default:h.product_name }}</td>
+                                <td><span class="badge {% if h.action == 'Removed' %}st-cancelled{% elif h.action == 'Added' %}st-confirmed{% else %}st-quote{% endif %}">{{ h.action }}</span></td>
+                                <td class="num">{% if h.old_rate is not None %}{{ h.old_rate|floatformat:"-3" }}{% else %}-{% endif %}</td>
+                                <td class="num">{% if h.new_rate is not None %}<strong>{{ h.new_rate|floatformat:"-3" }}</strong>{% else %}-{% endif %}</td>
+                                <td>{{ h.changed_by.username|default:"-" }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
             </section>
 
             {# Enquiries #}

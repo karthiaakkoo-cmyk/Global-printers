@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils.http import urlencode
 
 from ..forms import lists as list_forms
-from ..models import (BusinessCategory, City, CostComponent, Finish, Product, ProductCategory, PaperType, ProductType, ProductSection, ProductSubCategory, Country, Department, District, IndustrySector, LeadProduct, LeadSource,
+from ..models import (JobCardLayout, CoverPaper, CoverRoute, CoverSize, CutSize, BusinessCategory, City, CostComponent, Finish, Product, ProductCategory, PaperType, ProductType, ProductSection, ProductSubCategory, Country, Department, District, IndustrySector, LeadProduct, LeadSource,
                       ItemCategory, ItemSection, ItemSubCategory, JobType, Machine, MachineType, Operator, OperatorType, OutsourceWorkType, Position, Region, State,
                       StockItem, StockPlace, Supplier,
                       TeamMember)
@@ -76,12 +76,40 @@ LISTS = [
                [Column('name', 'Product type name'), Column('description', 'Description'),
                 Column('jc_paper', 'Paper row', 'showhide'), Column('jc_materials', 'Materials', 'showhide'),
                 Column('jc_plates', 'Plates', 'showhide'), Column('jc_binding', 'Binding', 'showhide'),
-                Column('is_active', 'Status', 'yesno')], search=('name', 'description')),
+                Column('jc_route', 'Work order', 'showhide'),
+                Column('jc_paper_form', 'Paper form boxes', 'showhide'),
+                Column('jc_cover_form', 'Cover form boxes', 'showhide'), Column('jc_cut_size', 'Cutting size', 'showhide'),
+                Column('is_active', 'Status', 'yesno')], search=('name', 'description'),
+               template='erp/lists/product_type_form.html'),
     MasterList('paper-types', PaperType, list_forms.PaperTypeForm, 'Paper types', 'paper type', 'file',
                'Paper / board you print on: Maplitho, Art paper, Art card, Duplex board ... The Paper dropdowns of '
                'Items and Quotations show the Active ones.',
                [Column('name', 'Paper type name'), Column('description', 'Description'),
                 Column('is_active', 'Status', 'yesno')], search=('name', 'description')),
+    MasterList('cover-sizes', CoverSize, list_forms.CoverSizeForm, 'Cover sizes', 'cover size', 'box',
+               'Cover sizes with how many covers one sheet gives (White / Buff sheet 58.5 x 91, Kraft sheet 91 x 117) '
+               'and the die size. The Cover job card works out the sheets from these.',
+               [Column('name', 'Cover size'), Column('ups_white', 'White / Buff 58.5 x 91 (nos)', 'num'),
+                Column('ups_kraft', 'Kraft 91 x 117 (nos)', 'num'), Column('die_size', 'Die size'),
+                Column('order', 'Order', 'num'), Column('is_active', 'Status', 'yesno')],
+               search=('name', 'die_size'), used_by='job_cards', used_label='job cards'),
+    MasterList('cover-papers', CoverPaper, list_forms.CoverPaperForm, 'Cover papers', 'cover paper', 'file',
+               'What covers are made of: White 70 gsm, Buff 70 gsm, Kraft 70 gsm, Manila, Window, Vibuthi ... and '
+               'the sheet each is cut from.',
+               [Column('name', 'Cover paper'), Column('sheet', 'Cut from', 'choice'), Column('order', 'Order', 'num'),
+                Column('is_active', 'Status', 'yesno')],
+               used_by='job_cards', used_label='job cards'),
+    MasterList('cut-sizes', CutSize, list_forms.CutSizeForm, 'Cutting sizes', 'cutting size', 'list',
+               'Cutting sizes for the job card (cutting before printing): 1/2, 1/4, 1/8 ... and how many pieces one '
+               'full sheet gives. The job card works out the sheets to cut from these.',
+               [Column('name', 'Cutting size'), Column('ups', 'Pieces per sheet', 'num'), Column('cols', 'Pieces across', 'num'),
+                Column('order', 'Order', 'num'), Column('is_active', 'Status', 'yesno')],
+               used_by='job_cards', used_label='job cards'),
+    MasterList('cover-routes', CoverRoute, list_forms.CoverRouteForm, 'Work order routes', 'work order route', 'list',
+               'Ready-made work orders for job cards (product types with Work order: Show): the departments in the '
+               'order the job goes, e.g. Cut first = Cutting → Die cutting → Designing → Printing → Making.',
+               [Column('name', 'Route name'), Column('steps_text', 'Work order'), Column('is_default', 'Default', 'yesno'),
+                Column('order', 'Order', 'num'), Column('is_active', 'Status', 'yesno')]),
     MasterList('job-types', JobType, list_forms.JobTypeForm, 'Job types', 'job type', 'list',
                'Sticker, Sample, Reprint, Production ... and the production desks each one goes through.',
                [Column('name', 'Job type name'), Column('design', 'Design', 'active'),
@@ -537,3 +565,49 @@ def master_quick_add(request, kind):
     obj.save()
     form.save_m2m()
     return JsonResponse({'ok': True, 'id': obj.pk, 'name': obj.name, 'parent': parent})
+
+
+@staff_required(full_access=True)
+def jc_layout(request):
+    """Master > Job card layout: pick a Product type, then a Job type (or All job types), and set which job card
+    header boxes and Paper details columns show, their order and names. A Product type + Job type without its own
+    layout uses the product type's "All job types" one."""
+    src = request.POST if request.method == 'POST' else request.GET
+    types = ProductType.objects.filter(is_active=True)
+    pick = lambda qs, raw: qs.filter(pk=raw).first() if str(raw or '').isdigit() else None
+    ptype = pick(types, src.get('type'))
+    kinds = JobType.objects.filter(is_active=True)
+    if ptype and ptype.job_types.exists():
+        kinds = ptype.job_types.filter(is_active=True)      # only this type's job types (Master > Product types)
+    kind = pick(kinds, src.get('kind')) if ptype else None
+    own = JobCardLayout.objects.filter(product_type=ptype, job_type=kind).first() if ptype else None
+    here = reverse('erp:jc_layout') + ('?' + urlencode({'type': ptype.pk, **({'kind': kind.pk} if kind else {})})
+                                       if ptype else '')
+    if request.method == 'POST' and ptype:
+        if request.POST.get('reset'):
+            if own:
+                own.delete()
+            messages.success(request, f'{ptype} · {kind}: now uses the "All job types" layout.')
+            return redirect(here)
+        form = list_forms.JobCardLayoutForm(request.POST)
+        if form.is_valid():
+            JobCardLayout.objects.update_or_create(product_type=ptype, job_type=kind,
+                                                   defaults={'layout': form.cleaned_data['layout']})
+            messages.success(request, f'Job card layout saved for {ptype} · {kind or "All job types"}.')
+            return redirect(here)
+    shown = own or (JobCardLayout.for_card(ptype, kind) if ptype else None)
+    form = list_forms.JobCardLayoutForm(layout=shown.layout if shown else None)
+    if own or not ptype:
+        source = ''
+    elif shown and shown.pk:
+        source = f'No layout of its own yet: showing {ptype} · All job types. Save to give {kind} its own.'
+    else:
+        source = 'No layout saved yet: showing the usual boxes.'
+    saved = list(JobCardLayout.objects.select_related('product_type', 'job_type').order_by(
+        'product_type__order', 'product_type__name', 'job_type__name'))
+    for l in saved:                                         # the one open now is highlighted
+        l.on = bool(ptype) and l.product_type_id == ptype.pk and l.job_type_id == (kind.pk if kind else None)
+    return render(request, 'erp/lists/jc_layout.html', {
+        'types': types, 'kinds': kinds, 'ptype': ptype, 'kind': kind, 'own': own, 'form': form, 'source': source,
+        'saved': saved,
+    })

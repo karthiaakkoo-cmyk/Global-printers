@@ -65,6 +65,23 @@ class DeskTests(TestCase):
         self.assertIn(self.card, self.client.get(reverse('erp:printing_desk')).context['done'])
         self.assertContains(self.client.get(reverse('erp:jobcard_detail', args=[self.card.pk])), 'Ravi')
 
+    def test_printing_picks_the_operator(self):
+        from ..models import Operator
+        op = Operator.objects.first()
+        JobCard.objects.filter(pk=self.card.pk).update(stage=JobCard.READY, operator=None)
+        page = self.client.get(reverse('erp:printing_desk'))
+        self.assertContains(page, 'Select operator')
+        url = reverse('erp:printing_action', args=[self.card.pk])
+        self.client.post(url, {'action': 'operator', 'operator': str(op.pk)})
+        self.card.refresh_from_db()
+        self.assertEqual(self.card.operator, op)
+        self.client.post(url, {'action': 'start'})
+        self.card.refresh_from_db()
+        self.assertEqual((self.card.stage, self.card.operator), (JobCard.PRINTING, op))
+        self.client.post(url, {'action': 'operator', 'operator': ''})
+        self.card.refresh_from_db()
+        self.assertIsNone(self.card.operator)
+
     def test_wrong_step_and_back_to_design(self):
         url = reverse('erp:printing_action', args=[self.card.pk])
         self.client.post(url, {'action': 'start'})              # still in design: not possible
@@ -150,6 +167,80 @@ class DeskTests(TestCase):
         self.assertIn(self.card, self.client.get(reverse('erp:cutting_desk') + '?show=cut').context['page'])
         self.assertEqual(self.client.get(reverse('erp:binding_desk')).context['waiting'], [self.card])
         self.assertContains(self.client.get(reverse('erp:jobcard_detail', args=[self.card.pk])), '2,000 pcs')
+
+    def test_cutting_before_printing(self):
+        self.card.cut_before = True
+        self.card.stage = JobCard.DESIGNED
+        self.card.save()
+        self.client.post(reverse('erp:jobcard_send_printing', args=[self.card.pk]))
+        self.card.refresh_from_db()
+        self.assertEqual(self.card.stage, JobCard.PRECUT)              # first to the cutter, not the press
+        self.assertNotIn(self.card, self.client.get(reverse('erp:printing_desk')).context['ready'])
+        page = self.client.get(reverse('erp:cutting_desk') + '?tab=before')
+        self.assertEqual(page.context['waiting'], [self.card])
+        self.assertContains(page, 'Before printing')
+        self.assertNotIn(self.card, self.client.get(reverse('erp:cutting_desk')).context['waiting'])   # After tab
+        url = reverse('erp:cutting_action', args=[self.card.pk])
+        self.client.post(url, {'action': 'status', 'to': 'running', 'cut_note': 'A4 to A5'})
+        self.card.refresh_from_db()
+        self.assertEqual((self.card.stage, self.card.pre_cut_by, self.card.pre_cut_note, self.card.cut_note),
+                         (JobCard.PRECUTTING, self.user, 'A4 to A5', ''))
+        self.client.post(url, {'action': 'status', 'to': 'on_hold', 'hold_reason': 'Blade change'})
+        self.card.refresh_from_db()
+        self.assertTrue(self.card.cut_on_hold)
+        self.client.post(url, {'action': 'status', 'to': 'cut', 'cut_qty': '1000'})
+        self.card.refresh_from_db()
+        self.assertEqual((self.card.stage, self.card.pre_cut_qty, self.card.cut_qty, self.card.cut_on_hold),
+                         (JobCard.READY, 1000, None, False))
+        self.assertIsNotNone(self.card.pre_cut_at)
+        self.assertIn(self.card, self.client.get(reverse('erp:printing_desk')).context['ready'])
+        self.assertIn(self.card, self.client.get(reverse('erp:cutting_desk') + '?tab=before&show=cut').context['page'])
+
+    def test_die_cutting(self):
+        # Cover: printed -> Die cutting tab (not the normal cutting) -> Binding
+        self.card.die_cut, self.card.cut_after = True, False
+        self.card.stage, self.card.status, self.card.good_qty = JobCard.PRINTING, JobCard.RUNNING, 0
+        self.card.save()
+        self.client.post(reverse('erp:printing_action', args=[self.card.pk]), {'action': 'done', 'good_qty': '800'})
+        self.card.refresh_from_db()
+        self.assertEqual(self.card.stage, JobCard.DIECUT)
+        self.assertNotIn(self.card, self.client.get(reverse('erp:cutting_desk')).context['waiting'])
+        page = self.client.get(reverse('erp:cutting_desk') + '?tab=die')
+        self.assertEqual(page.context['waiting'], [self.card])
+        self.assertContains(page, 'Die cutting')
+        url = reverse('erp:cutting_action', args=[self.card.pk])
+        self.client.post(url, {'action': 'status', 'to': 'running', 'cut_note': 'Die no. 12'})
+        self.card.refresh_from_db()
+        self.assertEqual((self.card.stage, self.card.die_cut_by, self.card.die_cut_note, self.card.cut_note),
+                         (JobCard.DIECUTTING, self.user, 'Die no. 12', ''))
+        self.client.post(url, {'action': 'status', 'to': 'on_hold', 'hold_reason': 'Die broken'})
+        self.card.refresh_from_db()
+        self.assertTrue(self.card.cut_on_hold)
+        self.client.post(url, {'action': 'status', 'to': 'cut', 'cut_qty': '780'})
+        self.card.refresh_from_db()
+        self.assertEqual((self.card.stage, self.card.die_cut_qty, self.card.cut_qty, self.card.cut_on_hold),
+                         (JobCard.CUT, 780, None, False))
+        self.assertIsNotNone(self.card.die_cut_at)
+        self.assertEqual(self.client.get(reverse('erp:binding_desk')).context['waiting'], [self.card])
+        self.assertIn(self.card, self.client.get(reverse('erp:cutting_desk') + '?tab=die&show=cut').context['page'])
+
+    def test_skip_cutting_ticks(self):
+        # No cutting before: straight to Ready to print; no cutting after: printed -> Cut (Binding)
+        self.card.stage, self.card.cut_after = JobCard.DESIGNED, False
+        self.card.save()
+        self.card.send_to_printing()
+        self.assertEqual(self.card.stage, JobCard.READY)
+        self.card.stage, self.card.status, self.card.good_qty = JobCard.PRINTING, JobCard.RUNNING, 0
+        self.card.save()
+        self.client.post(reverse('erp:printing_action', args=[self.card.pk]), {'action': 'done', 'good_qty': '500'})
+        self.card.refresh_from_db()
+        self.assertEqual((self.card.stage, self.card.no_cutting), (JobCard.CUT, True))
+        # "No cutting" on the Before printing tab sends it to printing
+        other = JobCard.objects.exclude(pk=self.card.pk).filter(stage=JobCard.DESIGNING).first()
+        JobCard.objects.filter(pk=other.pk).update(stage=JobCard.PRECUT, cut_before=True)
+        self.client.post(reverse('erp:cutting_action', args=[other.pk]), {'action': 'status', 'to': 'skip'})
+        other.refresh_from_db()
+        self.assertEqual(other.stage, JobCard.READY)
 
     def test_no_cutting(self):
         self.card.stage = JobCard.PRINTED
@@ -240,6 +331,24 @@ class DeskTests(TestCase):
         self.card.refresh_from_db()
         self.assertEqual(self.card.hours, Decimal('1.75'))
 
+    def test_quotation_boxes_go_to_the_job_card(self):
+        job = JobOrder.objects.exclude(status__in=JobOrder.NOT_BILLED).first()
+        job.processing_type, job.plate_type, job.colour = 'without', 'old', 'Royal blue'
+        job.paper_size, job.sides, job.sheets, job.paper_details = 'crown', 'double', '6 pkt', '30 pad'
+        job.numbering, job.binding_works, job.binding_note = 'pad', ['numbering', 'pad'], '50 x 2 set'
+        job.save()
+        form = self.client.get(reverse('erp:jobcard_create') + f'?job={job.pk}').context['form']
+        for name, value in (('processing_type', 'without'), ('plate_type', 'old'), ('colour', 'Royal blue'),
+                            ('paper_size', 'crown'), ('sides', 'double'), ('sheets', '6 pkt'), ('numbering', 'pad'),
+                            ('binding_works', ['numbering', 'pad']), ('binding_note', '50 x 2 set')):
+            self.assertEqual(form.initial[name], value, name)
+        self.assertIn('30 pad', form.initial['paper_details'])
+        page = self.client.get(reverse('erp:job_edit', args=[job.pk])).content.decode()
+        for name in ('processing_type', 'plate_type', 'paper_size', 'sides', 'sheets', 'paper_details', 'colour'):
+            self.assertIn(f'name="{name}"', page)
+        for name in ('numbering', 'binding_works', 'binding_note'):     # binding: job card only
+            self.assertNotIn(f'name="{name}"', page)
+
     def test_machine_comes_from_the_item(self):
         from ..models import Machine, Product
         machine = Machine.objects.order_by('-pk').first()
@@ -250,7 +359,7 @@ class DeskTests(TestCase):
         form = self.client.get(reverse('erp:jobcard_create') + f'?job={job.pk}').context['form']
         self.assertNotIn('machine', form.fields)   # not asked on the job card form
         self.assertEqual(form.fields['job_order'].widget.details[str(job.pk)]['machine'], machine.pk)
-        # the Printing screen shows the card's machine, no dropdown to pick
+        # the Printing screen shows the card's machine, no dropdown to pick (only a card with no machine gets one)
         self.card.stage = JobCard.READY
         self.card.save()
         page = self.client.get(reverse('erp:printing_desk')).content.decode()

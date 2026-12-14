@@ -1,0 +1,42 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Cover stock{% endblock %}
+{% block heading %}Cover stock{% endblock %}
+{% block subheading %}Covers in stock for every size and paper. Click a size to see its register and add In / Out{% endblock %}
+
+{% block content %}
+<section class="panel cv-panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Cover stock details <small>{{ today|date:"d-M-Y" }}</small></h2>
+        <div class="head-btns">
+            <a href="{% url 'erp:master_list' 'cover-sizes' %}" class="btn btn-ghost btn-sm">Cover sizes</a>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">Print</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="table cv-table">
+            <thead>
+                <tr><th>S.no</th><th>Cover size</th>{% for p in papers %}<th class="num">{{ p.name }}</th>{% endfor %}<th class="num">Total</th></tr>
+            </thead>
+            <tbody>
+            {% for r in rows %}
+                <tr class="clickable" data-href="{% url 'erp:cover_stock_size' r.size.pk %}">
+                    <td>{{ forloop.counter }}</td>
+                    <td><a href="{% url 'erp:cover_stock_size' r.size.pk %}"><strong>{{ r.size.name }}</strong></a></td>
+                    {% for n in r.cells %}<td class="num cv-cell{% if n > 0 %} cv-in{% elif n < 0 %} cv-minus{% else %} cv-zero{% endif %}">{{ n|inr:0 }}</td>{% endfor %}
+                    <td class="num"><strong>{{ r.total|inr:0 }}</strong></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="{{ papers|length|add:3 }}" class="empty">No cover sizes yet. Add them in Master Data › Cover sizes.</td></tr>
+            {% endfor %}
+            </tbody>
+            {% if rows %}
+            <tfoot>
+                <tr><th></th><th>Total</th>{% for n in col_totals %}<th class="num">{{ n|inr:0 }}</th>{% endfor %}<th class="num">{{ grand_total|inr:0 }}</th></tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</section>
+{% endblock %}

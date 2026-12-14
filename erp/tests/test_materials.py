@@ -38,6 +38,47 @@ class MaterialTests(TestCase):
         self.assertRedirects(response, reverse('erp:jobcard_detail', args=[card.pk]))
         self.assertEqual([(m.item, m.qty) for m in card.materials.all()], [(self.paper, Decimal('8'))])
 
+    def test_materials_start_with_one_row_and_add_button(self):
+        page = self.client.get(reverse('erp:jobcard_create'))
+        self.assertEqual(len(page.context['materials'].forms), 1)
+        self.assertNotIn('id="matRowTpl"', page.content.decode())   # Materials needed card is not on the job card form
+        # rows added then one removed in the browser: a missing form number is skipped
+        Product.objects.create(name='Gap job')
+        data = {'date': '2026-12-07', 'customer': self.card.customer_id, 'job': 'Gap job', 'planned_qty': 100,
+                'mat-TOTAL_FORMS': '3', 'mat-INITIAL_FORMS': '0', 'mat-MIN_NUM_FORMS': '0', 'mat-MAX_NUM_FORMS': '1000',
+                'mat-0-item': self.paper.pk, 'mat-0-qty': '2', 'mat-2-item': self.paper.pk, 'mat-2-qty': '3'}
+        self.client.post(reverse('erp:jobcard_create'), data)
+        card = JobCard.objects.get(job='Gap job')
+        self.assertEqual(sorted(m.qty for m in card.materials.all()), [Decimal('2'), Decimal('3')])
+
+    def test_add_rows_make_one_job_card_each(self):
+        """"+ Add" in Paper details: every filled row is its own job card, same customer and header."""
+        page = self.client.get(reverse('erp:jobcard_create')).content.decode()
+        self.assertIn('data-line-add', page)
+        self.assertIn('id="lineRowTpl"', page)
+        for name in ('Visiting card', 'Cover A', 'Cover B'):
+            Product.objects.create(name=name)
+        data = {'date': '2026-12-11', 'customer': self.card.customer_id, 'job': 'Visiting card', 'planned_qty': 500,
+                'processing_type': 'without', 'notes': 'Urgent', 'total_amount': '1000', 'advance': '200',
+                'line-TOTAL_FORMS': '3', 'line-INITIAL_FORMS': '0', 'line-MIN_NUM_FORMS': '0', 'line-MAX_NUM_FORMS': '1000',
+                'line-0-job': 'Cover A', 'line-0-planned_qty': '2000', 'line-0-size': '9 x 4',
+                'line-0-total_amount': '3000', 'line-0-advance': '0',
+                'line-2-job': 'Cover B', 'line-2-planned_qty': '1000'}       # row 1 was taken out in the browser
+        response = self.client.post(reverse('erp:jobcard_create'), data)
+        self.assertRedirects(response, reverse('erp:jobcard_list'))
+        cards = list(JobCard.objects.filter(customer=self.card.customer, notes='Urgent').order_by('number'))
+        self.assertEqual([(c.job, c.planned_qty) for c in cards], [('Visiting card', 500), ('Cover A', 2000), ('Cover B', 1000)])
+        self.assertEqual(len({c.card_no for c in cards}), 3)               # own number each
+        self.assertTrue(all(c.processing_type == 'without' for c in cards))  # header copied: shows on Inward mapping
+        self.assertEqual((cards[1].size, cards[1].total_amount, cards[1].balance), ('9 x 4', 3000, 3000))
+        self.assertEqual(cards[2].total_amount, 0)
+        # a row with an error: nothing is saved, the rows come back
+        data.update({'line-2-total_amount': '40', 'line-2-advance': '50', 'notes': 'Second try'})
+        response = self.client.post(reverse('erp:jobcard_create'), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(JobCard.objects.filter(notes='Second try').exists())
+        self.assertIn('advance', response.context['lines'].forms[2].errors)
+
     def test_stock_check_buy_then_issue(self):
         m = JobMaterial.objects.create(card=self.card, item=self.paper, qty=Decimal('8'))
         url = reverse('erp:jobcard_detail', args=[self.card.pk])

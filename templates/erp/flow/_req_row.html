@@ -1,9 +1,7 @@
 <tr class="mr-row{% if f.errors %} has-error{% endif %}">
     <td class="jc-sno">{{ n }}{% for h in f.hidden_fields %}{{ h }}{% endfor %}</td>
-    <td>{{ f.particulars }}{% for e in f.particulars.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
     <td class="mr-mat">{{ f.item }}{% for e in f.item.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
     <td class="num">{{ f.copies }}{% for e in f.copies.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
-    <td class="num">{{ f.ups }}{% for e in f.ups.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
     <td class="num">{{ f.waste_pct }}{% for e in f.waste_pct.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
     <td class="num">{{ f.qty }}{% for e in f.qty.errors %}<small class="error">{{ e }}</small>{% endfor %}</td>
     <td class="num">{% if f.done %}{{ f.done.issued_qty|floatformat:"-2" }}{% else %}-{% endif %}</td>

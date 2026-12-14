@@ -37,7 +37,7 @@
     <div class="table-wrap">
         <table class="table sheet">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>Quotation no.</th><th>Status</th><th>Date</th><th>Customer</th><th>Job</th><th>Size</th><th>Paper</th><th class="num">GSM</th>
                     <th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">Amount ₹</th><th class="num">GST %</th>
                     <th class="num">Total with GST ₹</th><th class="num">Your cost ₹</th><th class="num">Profit ₹</th>
@@ -46,7 +46,7 @@
             </thead>
             <tbody>
             {% for j in page %}
-                <tr class="clickable" data-href="{% url 'erp:job_detail' j.pk %}">
+                <tr class="clickable" data-href="{% url 'erp:job_detail' j.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:job_detail' j.pk %}"><strong>{{ j.job_no }}</strong></a></td>
                     <td>
                         {% if can_edit %}
@@ -86,7 +86,7 @@
                     </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="19" class="empty">No quotations yet. <a href="{% url 'erp:job_create' %}">Add the first one</a> or use <a href="{% url 'erp:costing' %}">Print Costing</a>.</td></tr>
+                <tr><td colspan="20" class="empty">No quotations yet. <a href="{% url 'erp:job_create' %}">Add the first one</a> or use <a href="{% url 'erp:costing' %}">Print Costing</a>.</td></tr>
             {% endfor %}
             </tbody>
         </table>

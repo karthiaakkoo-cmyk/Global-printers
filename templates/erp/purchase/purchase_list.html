@@ -53,7 +53,7 @@
     <div class="table-wrap">
         <table class="table sheet">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>Bill no.</th><th>Bill date</th><th>Supplier</th><th>Item</th><th class="num">Qty</th><th>Unit</th>
                     <th class="num">Rate ₹</th><th class="num">Amount ₹</th><th class="num">GST %</th><th class="num">Bill total ₹</th>
                     <th class="num">Paid so far ₹</th><th class="num">Balance ₹</th><th>Pay by</th><th>Status</th>
@@ -61,7 +61,7 @@
             </thead>
             <tbody>
             {% for x in page %}
-                <tr class="clickable{% if x.status_css == 'pay_now' %} row-pay-now{% endif %}" data-href="{% url 'erp:purchase_edit' x.pk %}">
+                <tr class="clickable{% if x.status_css == 'pay_now' %} row-pay-now{% endif %}" data-href="{% url 'erp:purchase_edit' x.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td class="nowrap"><a href="{% url 'erp:purchase_edit' x.pk %}"><strong>{{ x.bill_no }}</strong></a></td>
                     <td class="nowrap">{{ x.date|date:"d-M-Y" }}</td>
                     <td><a href="?supplier={{ x.supplier_id }}">{{ x.supplier.name }}</a></td>
@@ -86,7 +86,7 @@
                     <td><span class="badge ps-{{ x.status_css }}" data-cell="status">{{ x.status }}</span></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="14" class="empty">No purchase bills{% if querystring %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:purchase_create' %}">Add the first one</a>.{% endif %}</td></tr>
+                <tr><td colspan="15" class="empty">No purchase bills{% if querystring %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:purchase_create' %}">Add the first one</a>.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

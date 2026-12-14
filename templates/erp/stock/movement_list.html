@@ -51,7 +51,7 @@
     <div class="table-wrap">
         <table class="table sheet">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>Date</th><th>Movement</th><th>Code</th><th>Description</th><th class="num">Qty</th><th>Unit</th>
                     <th>Machine / place</th><th>Supplier / issued to</th><th>Bill / job no.</th><th>Note</th>
                     <th class="num">Rate ₹</th><th class="num">Value ₹</th><th class="num">Stock +/-</th>
@@ -59,7 +59,7 @@
             </thead>
             <tbody>
             {% for m in page %}
-                <tr class="clickable" data-href="{% url 'erp:stock_movement_edit' m.pk %}">
+                <tr class="clickable" data-href="{% url 'erp:stock_movement_edit' m.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td class="nowrap"><a href="{% url 'erp:stock_movement_edit' m.pk %}">{{ m.date|date:"d-M-Y" }}</a></td>
                     <td><span class="badge mv-{{ m.movement }}">{{ m.get_movement_display }}</span></td>
                     <td><strong>{{ m.item.code }}</strong></td>
@@ -75,7 +75,7 @@
                     <td class="num {% if m.signed_qty < 0 %}danger-text{% else %}good-text{% endif %}">{% if m.signed_qty > 0 %}+{% endif %}{{ m.signed_qty|qty }}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="13" class="empty">No stock movements{% if querystring %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:stock_movement_create' %}">Add the first one</a>.{% endif %}</td></tr>
+                <tr><td colspan="14" class="empty">No stock movements{% if querystring %} for this filter{% endif %}. {% if can_edit %}<a href="{% url 'erp:stock_movement_create' %}">Add the first one</a>.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

@@ -1,7 +1,7 @@
 """ERP routes, all under /erp/ (see config/urls.py). Grouped like the menu."""
 from django.urls import path
 
-from .views import (accounts, costing, dashboard, departments, flow, jobs, leads, lists, master, outsource, print_desk,
+from .views import (accounts, costing, covers, dashboard, departments, flow, jobs, leads, lists, master, outsource, print_desk,
                     production, purchase, rights, stock, desks)
 
 app_name = 'erp'
@@ -40,9 +40,14 @@ urlpatterns = [
     path('production/printing/', desks.printing_desk, name='printing_desk'),
     path('production/printing/<int:pk>/', desks.printing_action, name='printing_action'),
     path('production/cutting/', desks.cutting_desk, name='cutting_desk'),
+    path('production/cover-stock/', covers.cover_stock, name='cover_stock'),
+    path('production/cover-stock/<int:pk>/', covers.cover_stock_size, name='cover_stock_size'),
+    path('production/cover-stock/line/<int:pk>/delete/', covers.cover_stock_delete, name='cover_stock_delete'),
     path('production/cutting/<int:pk>/', desks.cutting_action, name='cutting_action'),
     path('production/binding/', desks.binding_desk, name='binding_desk'),
     path('production/binding/<int:pk>/', desks.binding_action, name='binding_action'),
+    path('production/cover-making/', desks.making_desk, name='making_desk'),
+    path('production/cover-making/<int:pk>/', desks.making_action, name='making_action'),
     path('production/packing/', desks.packing_desk, name='packing_desk'),
     path('production/packing/<int:pk>/', desks.packing_action, name='packing_action'),
     path('production/delivery/', desks.delivery_desk, name='delivery_desk'),
@@ -52,9 +57,15 @@ urlpatterns = [
     path('production/inward/new/', flow.inward_create, name='inward_create'),
     path('production/inward/<int:pk>/edit/', flow.inward_edit, name='inward_edit'),
     path('production/inward/<int:pk>/delete/', flow.inward_delete, name='inward_delete'),
-    path('production/inward/<int:pk>/approve/', flow.inward_approve, name='inward_approve'),
+    path('production/inward/mapping/', flow.inward_mapping, name='inward_mapping'),
+    path('production/inward/mapping/approved/', flow.inward_mapped_list, name='inward_mapped_list'),
+    path('production/inward/mapping/<int:pk>/', flow.mapping_action, name='mapping_action'),
+    path('production/inward/<int:pk>/approve-all/', flow.mapping_approve_all, name='mapping_approve_all'),
     path('production/inward/card/<int:pk>/approve/', flow.card_material_approve, name='card_material_approve'),
     path('production/material-issue/', flow.issue_desk, name='issue_desk'),
+    path('production/material-waiting/', flow.material_waiting, name='material_waiting'),
+    path('production/material-approval/', flow.material_approval, name='material_approval'),
+    path('production/material-issues/', flow.material_issues, name='material_issues'),
     path('production/material-issue/new/', flow.material_issue_create, name='material_issue_create'),
     path('production/material-issue/<int:pk>/delete/', flow.material_issue_delete, name='material_issue_delete'),
     path('production/requirements/', flow.requirement_list, name='requirement_list'),
@@ -126,6 +137,7 @@ urlpatterns = [
     path('users/new/', master.user_create, name='user_create'),
     path('users/<int:pk>/edit/', master.user_edit, name='user_edit'),
     path('rights/', rights.rights_view, name='rights'),
+    path('master/job-card-layout/', lists.jc_layout, name='jc_layout'),
     path('rights/my-phones/', rights.my_phones, name='my_phones'),
 
     # Master Data lists: machines, operators, stock items, places, lead sources, products, team,

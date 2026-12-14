@@ -27,6 +27,7 @@
         <h3 class="sec-head"><span class="sec-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span>What it can do</h3>
         <div class="form-grid four">
             {% include 'erp/partials/field.html' with field=form.colours %}
+            {% include 'erp/partials/field.html' with field=form.plate_kinds %}
             {% include 'erp/partials/field.html' with field=form.coating_unit %}
             {% include 'erp/partials/field.html' with field=form.max_sheet_size %}
             {% include 'erp/partials/field.html' with field=form.min_sheet_size %}

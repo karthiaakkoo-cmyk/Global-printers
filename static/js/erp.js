@@ -73,6 +73,51 @@
         if (e.key === 'Escape') { closeDropdowns(); setNav(false); }
     });
 
+    /* ---------- Sub menus inside a nav dropdown (Consumable > Purchase / Stock / Job flow) ----------
+       Desktop: hover opens the side list. Touch / small screens: click the row to open it.
+       The side list opens to the left when there is no room on the right. */
+    document.querySelectorAll('.dd-sub').forEach(function (sub) {
+        var btn = sub.querySelector('.dd-sub-btn');
+        function place() {
+            var r = sub.getBoundingClientRect();
+            sub.classList.toggle('dd-flip', r.right + 240 > window.innerWidth);
+        }
+        function setOpen(open) {
+            sub.classList.toggle('open', open);
+            btn.setAttribute('aria-expanded', String(open));
+        }
+        sub.addEventListener('mouseenter', function () {
+            place();
+            sub.parentNode.querySelectorAll('.dd-sub.open').forEach(function (o) {
+                if (o !== sub) { o.classList.remove('open'); o.querySelector('.dd-sub-btn').setAttribute('aria-expanded', 'false'); }
+            });
+        });
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            place();
+            var open = !sub.classList.contains('open');
+            sub.parentNode.querySelectorAll('.dd-sub.open').forEach(function (o) {
+                o.classList.remove('open'); o.querySelector('.dd-sub-btn').setAttribute('aria-expanded', 'false');
+            });
+            setOpen(open);
+        });
+    });
+    // when the dropdown opens, the side list with the page you are on is shown first
+    document.querySelectorAll('.dd-has-sub').forEach(function (menu) {
+        var caret = menu.closest('.dropdown').querySelector('[data-dropdown]');
+        if (!caret) return;
+        caret.addEventListener('click', function () {
+            setTimeout(function () {
+                menu.querySelectorAll('.dd-sub').forEach(function (sub) {
+                    var here = !!sub.querySelector('a.is-current');
+                    if (here) { var r = sub.getBoundingClientRect(); sub.classList.toggle('dd-flip', r.right + 240 > window.innerWidth); }
+                    sub.classList.toggle('open', here);
+                    sub.querySelector('.dd-sub-btn').setAttribute('aria-expanded', String(here));
+                });
+            }, 0);
+        });
+    });
+
     /* ---------- Full screen (expand view) button next to the bell ---------- */
     var fsBtn = document.getElementById('fullscreenBtn');
     var root = document.documentElement;
@@ -779,84 +824,195 @@
     });
     var rightsForm = document.getElementById('rightsForm');
     if (rightsForm) {
+        // Department rights. Three layouts of the same ticks (saved in this browser):
+        //  Cards     - every menu as a card, a ticked page shows its action chips
+        //  Accordion - a tile per menu; open one: pages on the left, the picked page's actions on the right
+        //  Tabs      - the same two panes, menus as tabs
         var list = function (scope, sel) { return Array.prototype.slice.call(scope.querySelectorAll(sel)); };
         var acts = function (scope) { return list(scope, 'input[data-act]'); };
         var onCount = function (items) { return items.filter(function (c) { return c.checked; }).length; };
-        var mark = function (box, items) {
-            var on = onCount(items);
-            box.checked = items.length > 0 && on === items.length;
-            box.indeterminate = on > 0 && on < items.length;
-        };
-        var panels = list(rightsForm, '[data-mod]');
-        var refresh = function (panel) {
-            var key = panel.dataset.mod;
-            var all = acts(panel);
-            var on = onCount(all);
-            rightsForm.querySelector('[data-mod-on="' + key + '"]').textContent = on;
-            rightsForm.querySelector('[data-mod-bar="' + key + '"]').style.width = (all.length ? on * 100 / all.length : 0) + '%';
-            list(panel, '[data-col]').forEach(function (b) { mark(b, list(panel, 'input[data-act="' + b.dataset.col + '"]')); });
-            list(panel, '[data-group]').forEach(function (g) { mark(g.querySelector('[data-group-all]'), acts(g)); });
-            list(panel, '[data-page]').forEach(function (row) { mark(row.querySelector('[data-page-all]'), acts(row)); });
-            var every = acts(rightsForm);
-            var total = onCount(every);
-            var pct = every.length ? Math.round(total * 100 / every.length) : 0;
-            rightsForm.querySelector('[data-total-on]').textContent = total;
-            rightsForm.querySelector('[data-total-pct]').textContent = pct + '%';
-            rightsForm.querySelector('[data-total-ring]').style.setProperty('--p', pct);
-        };
         var set = function (items, value) { items.forEach(function (c) { c.checked = value; }); };
-        panels.forEach(function (panel) {
-            panel.addEventListener('change', function (e) {
-                var t = e.target;
-                if (t.matches('[data-col]')) set(list(panel, 'input[data-act="' + t.dataset.col + '"]'), t.checked);
-                else if (t.matches('[data-group-all]')) set(acts(t.closest('[data-group]')), t.checked);
-                else if (t.matches('[data-page-all]')) set(acts(t.closest('[data-page]')), t.checked);
-                refresh(panel);
+        var cards = list(rightsForm, '[data-card]');
+        var tiles = list(rightsForm, '[data-tile]');
+        var tabs = list(rightsForm, '[data-tab-i]');
+        var pmStore = function (k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+        var view = pmStore('pmView') || 'accordion';
+        var active = parseInt(pmStore('pmCard') || '0', 10) || 0;
+        var open = true;                                   // accordion: a tile is open
+        list(rightsForm, '[data-page]').forEach(function (row) { row._chips = row.querySelector('.pm-chips'); });
+        // Two panes: the left lists the groups (People and access, Parties ...), the right shows every page of the
+        // picked group with its action chips, so nothing needs a page-by-page click
+        cards.forEach(function (card) {
+            var body = card.querySelector('.pm-body'), nav = document.createElement('div');
+            nav.className = 'pm-gnav';
+            card._groups = list(card, '[data-group]');
+            card._groups.forEach(function (g, gi) {
+                g._mark = document.createComment('group');
+                g.parentNode.insertBefore(g._mark, g);
+                var label = g.querySelector('.pm-glabel');
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'pm-gbtn';
+                b.innerHTML = '<span class="pm-gname"></span><span class="pm-gn"></span>';
+                b.querySelector('.pm-gname').textContent = label ? label.textContent.trim() : card.querySelector('.pm-head-name span').textContent;
+                b.addEventListener('click', function () { pick(card, g); });
+                g._btn = b;
+                nav.appendChild(b);
             });
-            refresh(panel);
+            body.parentNode.insertBefore(nav, body);
         });
-        var current = function () { return panels.filter(function (p) { return !p.hidden; })[0]; };
-        var tabInput = rightsForm.querySelector('[data-rx-tab]');
-        list(rightsForm, '[data-mod-tab]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                panels.forEach(function (p) { p.hidden = p.dataset.mod !== btn.dataset.modTab; });
-                list(rightsForm, '[data-mod-tab]').forEach(function (b) { b.classList.toggle('on', b === btn); });
-                tabInput.value = btn.dataset.modTab;
-                var filterTab = document.querySelector('#rightsFilter [name="tab"]');
-                if (filterTab) filterTab.value = btn.dataset.modTab;
-                search();
+
+        var pageActs = function (row) { return row._chips ? acts(row._chips) : []; };
+        var refreshCard = function (card, i) {
+            var rows = list(card, '[data-page]');
+            rows.forEach(function (row) {
+                var items = pageActs(row), on = onCount(items);
+                row.classList.toggle('on', on > 0);
+                row.querySelector('[data-page-all]').checked = on > 0;
+                row.querySelector('[data-page-n]').textContent = on;
+                var all = row._chips.querySelector('[data-all]');
+                if (all) all.classList.toggle('is-on', on === items.length);
             });
+            var pagesOn = rows.filter(function (r) { return r.classList.contains('on'); }).length;
+            card.querySelector('[data-card-on]').textContent = pagesOn;
+            var any = card.querySelector('[data-card-any]');
+            any.checked = pagesOn > 0;
+            any.indeterminate = pagesOn > 0 && pagesOn < rows.length;
+            var items = acts(card), on = onCount(items);
+            card.querySelector('[data-card-all]').checked = items.length > 0 && on === items.length;
+            var pct = items.length ? Math.round(on * 100 / items.length) : 0;
+            var tile = tiles[i];
+            if (tile) {
+                tile.querySelector('[data-tile-switch]').checked = on > 0;
+                tile.querySelector('[data-tile-pct]').textContent = pct + '%';
+                tile.querySelector('[data-tile-on]').textContent = on;
+                tile.querySelector('[data-tile-bar]').style.width = pct + '%';
+                tile.classList.toggle('full', pct === 100);
+                tile.classList.toggle('none', on === 0);
+            }
+            if (tabs[i]) tabs[i].querySelector('[data-tab-on]').textContent = on + '/' + items.length;
+            (card._groups || []).forEach(function (g) {
+                var gr = list(g, '[data-page]'), gOn = gr.filter(function (r) { return r.classList.contains('on'); }).length;
+                g._btn.querySelector('.pm-gn').textContent = gOn + '/' + gr.length;
+                g._btn.classList.toggle('full', gOn === gr.length);
+                g._btn.classList.toggle('none', gOn === 0);
+            });
+            if (card._sel && card.classList.contains('pm-split')) {
+                var p = acts(card._sel);
+                card.querySelector('[data-dall]').checked = p.length > 0 && onCount(p) === p.length;
+            }
+        };
+        var refreshAll = function () {
+            cards.forEach(refreshCard);
+            rightsForm.querySelector('[data-screens-on]').textContent = list(rightsForm, '[data-page].on').length;
+        };
+
+        var putBack = function (card) {
+            (card._groups || []).forEach(function (g) {
+                if (g._mark.nextSibling !== g) g._mark.parentNode.insertBefore(g, g._mark.nextSibling);
+                g.classList.remove('sel');
+                g._btn.classList.remove('on');
+            });
+        };
+        var pick = function (card, group) {
+            putBack(card);
+            card._sel = group || null;
+            if (!group) return;
+            group.classList.add('sel');
+            group._btn.classList.add('on');
+            card.querySelector('[data-dslot]').appendChild(group);
+            var name = group._btn.querySelector('.pm-gname').textContent;
+            card.querySelector('[data-dname]').textContent = name;
+            refreshCard(card, cards.indexOf(card));
+        };
+        var apply = function () {
+            rightsForm.dataset.view = view;
+            list(rightsForm, '[data-view]').forEach(function (b) { b.classList.toggle('on', b.dataset.view === view); });
+            cards.forEach(function (card, i) {
+                var split = view !== 'cards';
+                card.classList.toggle('pm-split', split);
+                card.hidden = split && (i !== active || (view === 'accordion' && !open));
+                if (!split) { putBack(card); return; }
+                if (i === active) {
+                    var sel = card._sel && !card._sel.hidden ? card._sel
+                        : card._groups.filter(function (g) { return !g.hidden; })[0];
+                    pick(card, sel);
+                }
+            });
+            tiles.forEach(function (t, i) { t.classList.toggle('open', view === 'accordion' && open && i === active); });
+            tabs.forEach(function (t, i) { t.classList.toggle('on', i === active); t.setAttribute('aria-selected', String(i === active)); });
+            refreshAll();
+        };
+        var choose = function (i) {
+            if (view === 'accordion' && i === active) open = !open; else { active = i; open = true; }
+            pmStore('pmCard', String(active));
+            apply();
+        };
+        list(rightsForm, '[data-view]').forEach(function (b) {
+            b.addEventListener('click', function () { view = b.dataset.view; open = true; pmStore('pmView', view); apply(); });
         });
-        list(rightsForm, '[data-preset]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                var panel = current();
-                acts(panel).forEach(function (c) {
-                    c.checked = btn.dataset.preset === 'all' || (btn.dataset.preset === 'view' && c.dataset.act === 'view');
-                });
-                refresh(panel);
-            });
+        tiles.forEach(function (t, i) {
+            t.addEventListener('click', function (e) { if (!e.target.closest('.pm-switch')) choose(i); });
+            t.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(i); } });
+        });
+        tabs.forEach(function (t, i) { t.addEventListener('click', function () { if (i !== active) choose(i); }); });
+
+        rightsForm.addEventListener('change', function (e) {
+            var t = e.target, card = t.closest('[data-card]');
+            if (t.matches('[data-page-all]')) {
+                set(pageActs(t.closest('[data-page]')), t.checked);   // tick the page: every action on
+            } else if (t.matches('[data-card-any]') || t.matches('[data-card-all]')) {
+                set(acts(card), t.checked);
+            } else if (t.matches('[data-dall]')) {
+                if (card._sel) set(acts(card._sel), t.checked);   // every page of the open group
+            } else if (t.matches('[data-tile-switch]')) {
+                set(acts(cards[tiles.indexOf(t.closest('[data-tile]'))]), t.checked);
+            }
+            refreshAll();
+        });
+        rightsForm.addEventListener('click', function (e) {
+            var all = e.target.closest('[data-all]');
+            if (all) {
+                var row = all.closest('[data-page]');
+                var items = pageActs(row);
+                set(items, onCount(items) !== items.length);
+                refreshAll();
+                return;
+            }
+            var every = e.target.closest('[data-every]');
+            if (every) { set(acts(rightsForm), every.dataset.every === '1'); refreshAll(); return; }
         });
         var searchBox = rightsForm.querySelector('[data-rx-search]');
         var search = function () {
             var q = (searchBox.value || '').trim().toLowerCase();
-            panels.forEach(function (panel) {
+            cards.forEach(function (card, i) {
                 var shown = 0;
-                list(panel, '[data-group]').forEach(function (g) {
-                    var rows = list(g, '[data-page]');
+                list(card, '[data-group]').forEach(function (g) {
                     var visible = 0;
-                    rows.forEach(function (row) {
+                    list(g, '[data-page]').forEach(function (row) {
                         var match = !q || row.dataset.name.indexOf(q) !== -1;
                         row.hidden = !match;
                         if (match) visible++;
                     });
                     g.hidden = visible === 0;
+                    if (g._btn) g._btn.hidden = g.hidden;
                     shown += visible;
                 });
-                panel.querySelector('.rx-empty').hidden = shown > 0;
+                card.querySelector('.pm-empty').hidden = shown > 0;
+                card.dataset.hits = shown;
+                if (tiles[i]) tiles[i].classList.toggle('dim', !!q && shown === 0);
+                if (tabs[i]) tabs[i].classList.toggle('dim', !!q && shown === 0);
+                if (view === 'cards') card.hidden = !!q && shown === 0;
             });
+            if (q && view !== 'cards' && cards[active] && cards[active].dataset.hits === '0') {
+                var first = cards.findIndex(function (c) { return c.dataset.hits !== '0'; });
+                if (first >= 0) { active = first; open = true; }
+            }
+            if (view !== 'cards') apply();
         };
         searchBox.addEventListener('input', search);
         searchBox.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+        apply();
     }
 
     /* ---------- Searchable dropdowns: every form dropdown gets a search box ----------
@@ -1066,7 +1222,7 @@
                                                          attributeFilter: ['disabled', 'selected', 'hidden'] });
         refresh();
     };
-    document.querySelectorAll('.field select, .uf-field select:not([multiple]), .filters select:not([multiple])').forEach(function (s) {
+    document.querySelectorAll('.field select, .uf-field select:not([multiple]), .filters select:not([multiple]), #jobCardForm .jc-table select:not([multiple]), #jobOrderForm .jc-table select:not([multiple])').forEach(function (s) {
         if (s.classList.contains('status-select') || s.hasAttribute('data-per-page') || s.hasAttribute('data-no-search')) return;
         makeSearchable(s);
     });
@@ -1312,6 +1468,17 @@
         if (!table || !table.tHead || !table.tHead.rows.length) return;
         var tools = foot.querySelector('[data-list-tools]');
         tools.hidden = false;
+        // Columns / Export sit above the table, on the right: at the end of the filter row when the list has one
+        var filters = wrap.previousElementSibling;
+        if (filters && filters.matches('form.filters')) {
+            tools.classList.add('lf-in-filters');
+            filters.appendChild(tools);
+        } else {
+            var top = document.createElement('div');
+            top.className = 'list-top';
+            top.appendChild(tools);
+            wrap.parentNode.insertBefore(top, wrap);
+        }
 
         var labels = Array.prototype.map.call(table.tHead.rows[0].cells, function (th) { return clean(th.textContent); });
         var numeric = Array.prototype.map.call(table.tHead.rows[0].cells, function (th) { return th.classList.contains('num'); });
@@ -1327,7 +1494,7 @@
                 });
             });
         };
-        var colsPop = foot.querySelector('[data-cols-pop]');
+        var colsPop = tools.querySelector('[data-cols-pop]');
         labels.forEach(function (label) {
             if (!label) return;   // the Edit / action column
             var row = document.createElement('label');
@@ -1357,8 +1524,8 @@
         colsPop.appendChild(reset);
         applyCols();
 
-        // Pop-up menus sit above the button (fixed, so the panel does not cut them off)
-        foot.querySelectorAll('[data-pop-btn]').forEach(function (btn) {
+        // Pop-up menus open below the button (fixed, so the panel does not cut them off)
+        tools.querySelectorAll('[data-pop-btn]').forEach(function (btn) {
             var pop = btn.nextElementSibling;
             btn.addEventListener('click', function () {
                 if (openPop && openPop.pop === pop) { closePop(); return; }
@@ -1367,8 +1534,8 @@
                 btn.setAttribute('aria-expanded', 'true');
                 var r = btn.getBoundingClientRect(), z = zoomOf(btn);
                 var h = pop.offsetHeight * z, w = pop.offsetWidth * z;
-                var top = r.top - h - 6 < 8 ? r.bottom + 6 : r.top - h - 6;
-                pop.style.top = Math.max(8, top) / z + 'px';
+                var y = r.bottom + 6 + h > window.innerHeight - 8 && r.top - h - 6 >= 8 ? r.top - h - 6 : r.bottom + 6;
+                pop.style.top = Math.max(8, y) / z + 'px';
                 pop.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) / z + 'px';
                 openPop = { pop: pop, btn: btn };
             });
@@ -1402,7 +1569,7 @@
         var fileName = title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'list';
         var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 
-        foot.querySelectorAll('[data-export]').forEach(function (btn) {
+        tools.querySelectorAll('[data-export]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 closePop();
                 var kind = btn.dataset.export;
@@ -1694,28 +1861,96 @@
         }
     })();
     /* ---------- Job card: Attachment cell shows the picked file name ---------- */
-    document.querySelectorAll('.jc-file-btn input[type=file]').forEach(function (input) {
-        input.addEventListener('change', function () {
-            var btn = input.closest('.jc-file-btn'), label = btn.querySelector('[data-file-name]');
-            var file = input.files && input.files[0];
-            label.textContent = file ? file.name : 'Attach file';
-            btn.title = file ? file.name : 'PDF, image, CDR, AI, PSD or ZIP, up to 20 MB';
-            btn.classList.toggle('has-file', !!file);
-        });
+    document.addEventListener('change', function (e) {      // also for rows added later ("+ Add")
+        var input = e.target;
+        if (!input.matches || !input.matches('.jc-file-btn input[type=file]')) return;
+        var btn = input.closest('.jc-file-btn'), label = btn.querySelector('[data-file-name]');
+        var file = input.files && input.files[0];
+        label.textContent = file ? file.name : 'Attach file';
+        btn.title = file ? file.name : 'PDF, image, CDR, AI, PSD or ZIP, up to 20 MB';
+        btn.classList.toggle('has-file', !!file);
     });
 
-    /* ---------- Job card: show only the sections the picked Product type needs (set in Master > Product types) ---------- */
+    /* ---------- Job card: show only the sections the picked Product type needs (set in Master > Product types),
+       plus the paper Job Order Form boxes (1st-4th copy, set) for the types
+       that use them (e.g. Multi colour offset). Hidden boxes stay in the form, so their values are kept. ---------- */
     (function () {
         var mapEl = document.getElementById('jcSections'), pick = document.getElementById('id_product_type');
         if (!mapEl || !pick) return;
         var map = JSON.parse(mapEl.textContent || '{}');
+        var paperEl = document.getElementById('jcPaperTypes');
+        var paperTypes = paperEl ? JSON.parse(paperEl.textContent || '[]') : [];
+        var coverEl = document.getElementById('jcCoverTypes');                // Cover form: Multi / Single colour
+        var coverTypes = coverEl ? JSON.parse(coverEl.textContent || '[]') : [];
+        var routeEl = document.getElementById('jcRouteTypes');
+        var routeTypes = routeEl ? JSON.parse(routeEl.textContent || '{}') : {};
+        // Job type (Master > Job types): a desk it skips hides that desk's boxes, on top of the Product type
+        var kindEl = document.getElementById('jcKindDesks'), kindPick = document.getElementById('id_job_kind');
+        var kindMap = kindEl ? JSON.parse(kindEl.textContent || '{}') : {};
+        var jcForm = document.getElementById('jobCardForm'), jcHead = jcForm && jcForm.querySelector('.jc-head');
+        ['print_colour', 'plate_type', 'plate_kind'].forEach(function (code) {   // header boxes of the Printing desk
+            var el = document.getElementById('id_' + code);
+            while (el && jcHead && el.parentElement !== jcHead) el = el.parentElement;
+            if (el) el.classList.add('jk-print');
+        });
+        var prev = document.getElementById('jcPrev');
+        if (prev) prev.classList.add('jk-print');
+        ['processing_type', 'print_colour', 'plate_type', 'plate_kind'].forEach(function (code) {   // wait for the Job type
+            var el = document.getElementById('id_' + code);
+            while (el && jcHead && el.parentElement !== jcHead) el = el.parentElement;
+            if (el) el.classList.add('jk-after');
+        });
+        if (prev) prev.classList.add('jk-after');
+        function reveal(el, show) {
+            if (show === !el.hidden) return;
+            el.hidden = !show;
+            if (show) { el.classList.remove('jc-sec-in'); void el.offsetWidth; el.classList.add('jc-sec-in'); }
+        }
+        var jcBody = document.getElementById('jcBody');
         function apply() {
+            // New card: the rest comes after the Product type AND the Job type
+            var ready = !!pick.value && (!kindPick || !!kindPick.value);
+            var waiting = jcBody && jcBody.hasAttribute('data-needs-type');
+            if (waiting) jcBody.hidden = !ready;
+            if (jcForm && waiting) jcForm.classList.toggle('jk-wait', !ready);
+            var hint = document.getElementById('jcPickType');
+            if (hint) {
+                hint.hidden = ready;
+                hint.innerHTML = pick.value ? 'Now pick the <b>Job type</b> to fill in the rest of the job card.'
+                                            : 'Pick the <b>Product type</b> and <b>Job type</b> above to fill in the rest of the job card.';
+            }
             var hide = map[pick.value] || [];
             document.querySelectorAll('[data-jc-section]').forEach(function (el) {
-                var off = hide.indexOf(el.getAttribute('data-jc-section')) !== -1;
-                if (off === el.hidden) return;
-                el.hidden = off;
-                if (!off) { el.classList.remove('jc-sec-in'); void el.offsetWidth; el.classList.add('jc-sec-in'); }
+                reveal(el, hide.indexOf(el.getAttribute('data-jc-section')) === -1);
+            });
+            var multi = paperTypes.indexOf(pick.value) !== -1;
+            document.querySelectorAll('[data-jc-multi]').forEach(function (el) { reveal(el, multi); });
+            var cover = coverTypes.indexOf(pick.value) !== -1;
+            document.querySelectorAll('[data-jc-cover]').forEach(function (el) { reveal(el, cover); });
+            var cutTypes = JSON.parse((document.getElementById('jcCutTypes') || {}).textContent || '[]');
+            var cutSized = cutTypes.indexOf(pick.value) !== -1;                            // Cutting size: Show
+            document.querySelectorAll('[data-jc-cutsize]').forEach(function (el) { reveal(el, cutSized); });
+            var routed = Object.prototype.hasOwnProperty.call(routeTypes, pick.value);       // Work order: Show
+            document.querySelectorAll('[data-jc-route]').forEach(function (el) { reveal(el, routed); });
+            document.querySelectorAll('[data-jc-noroute]').forEach(function (el) { reveal(el, !routed); });  // instead of the Cutting ticks
+            // Cutting: a Cover has only Die cutting; the other types only Before / After printing
+            document.querySelectorAll('[data-jc-cut]').forEach(function (el) {
+                el.hidden = (el.getAttribute('data-jc-cut') === 'die') !== cover;
+            });
+            var skip = kindPick ? (kindMap[kindPick.value] || []) : [];
+            var no = function (desk) { return skip.indexOf(desk) !== -1; };
+            if (no('cutting') && !routed) {
+                document.querySelectorAll('[data-jc-cut-home], [data-jc-cutsize]').forEach(function (el) { reveal(el, false); });
+            }
+            if (no('binding')) {
+                document.querySelectorAll('[data-jc-section="binding"]').forEach(function (el) { reveal(el, false); });
+            }
+            if (jcForm) {
+                jcForm.classList.toggle('jk-no-printing', no('printing'));
+                jcForm.classList.toggle('jk-no-design', no('design'));
+            }
+            document.querySelectorAll('.jc-col').forEach(function (col) {      // a column of cards: hidden when all are
+                col.hidden = !Array.prototype.some.call(col.children, function (c) { return !c.hidden; });
             });
             document.querySelectorAll('.jc-row2').forEach(function (row) {
                 var shown = Array.prototype.filter.call(row.children, function (c) { return !c.hidden; }).length;
@@ -1723,17 +1958,438 @@
                 row.hidden = shown === 0;
             });
         }
+        if (kindPick) kindPick.addEventListener('change', apply);
         pick.addEventListener('change', apply);
+        pick.addEventListener('change', function () {      // a type just picked: tick the cutting it usually needs
+            var die = document.getElementById('id_die_cut'), after = document.getElementById('id_cut_after'),
+                before = document.getElementById('id_cut_before');
+            if (!die || !after || !before) return;
+            if (coverTypes.indexOf(pick.value) !== -1) {
+                die.checked = true;
+            } else if (!after.checked && !before.checked) {
+                after.checked = true;
+            }
+        });
         apply();
     })();
 
-    /* ---------- Job card: the picked customer's earlier jobs, "Reprint" copies one into the form ---------- */
+    /* ---------- Job card: the Job type dropdown lists only the picked Product type's job types (Master > Product
+       types > Job types; a type with none lists all). A job type that does not fit is cleared. ---------- */
     (function () {
-        var box = document.getElementById('jcHistory'), pick = document.getElementById('id_customer');
+        var el = document.getElementById('jcKindTypes'), type = document.getElementById('id_product_type'),
+            kind = document.getElementById('id_job_kind');
+        if (!el || !type || !kind) return;
+        var map = JSON.parse(el.textContent || '{}'), keep = kind.value;   // the card's own job type always shows
+        function apply(clear) {
+            var ok = map[type.value] || [];
+            Array.prototype.forEach.call(kind.options, function (o) {
+                o.hidden = !!(o.value && ok.length && ok.indexOf(o.value) === -1 && o.value !== keep);
+            });
+            var cur = kind.options[kind.selectedIndex];
+            if (cur && cur.hidden) {
+                kind.value = '';
+                kind.dispatchEvent(new Event('change', { bubbles: true }));
+            } else if (clear && ok.length === 1 && !kind.value) {    // only one job type: pick it
+                kind.value = ok[0];
+                kind.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+        type.addEventListener('change', function () { keep = ''; apply(true); });
+        apply(false);
+    })();
+
+    /* ---------- Work order picker (Cover job card, Master > Cover routes): click the departments in the order
+       the job goes; click one again to take it out. The box keeps "cut,diecut,design,print,making". ---------- */
+    (function () {
+        document.querySelectorAll('input[data-route-pick]').forEach(function (input) {
+            var steps = JSON.parse(input.getAttribute('data-steps') || '[]'), labels = {};
+            if (!steps.length) {
+                steps = [['design', 'Designing'], ['print', 'Printing'], ['cut', 'Cutting'], ['diecut', 'Die cutting'], ['making', 'Making']];
+            }
+            steps.forEach(function (st) { labels[st[0]] = st[1]; });
+            var order = [];
+            var ui = document.createElement('div');
+            ui.className = 'rt-pick';
+            ui.innerHTML = '<div class="rt-btns"></div><div class="rt-line"><div class="rt-order"></div>' +
+                '<button type="button" class="btn btn-ghost btn-sm rt-clear">Clear</button></div>';
+            var btnBox = ui.querySelector('.rt-btns'), orderBox = ui.querySelector('.rt-order');
+            steps.forEach(function (st) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'rt-btn';
+                b.setAttribute('data-step', st[0]);
+                b.innerHTML = '<span class="rt-n"></span>' + st[1];
+                b.disabled = input.disabled;
+                b.addEventListener('click', function () {
+                    var i = order.indexOf(st[0]);
+                    if (i === -1) order.push(st[0]); else order.splice(i, 1);
+                    save();
+                });
+                btnBox.appendChild(b);
+            });
+            ui.querySelector('.rt-clear').disabled = input.disabled;
+            ui.querySelector('.rt-clear').addEventListener('click', function () { order = []; save(); });
+            function render() {
+                btnBox.querySelectorAll('.rt-btn').forEach(function (b) {
+                    var i = order.indexOf(b.getAttribute('data-step'));
+                    b.classList.toggle('on', i !== -1);
+                    b.querySelector('.rt-n').textContent = i === -1 ? '+' : String(i + 1);
+                });
+                orderBox.innerHTML = order.length ? order.map(function (c, i) {
+                    return '<span class="rt-chip"><i>' + (i + 1) + '</i>' + labels[c] + '</span>';
+                }).join('<span class="rt-arrow">➜</span>') : '<span class="muted small">Click the departments in order: first, second ...</span>';
+            }
+            function save() {
+                input.value = order.join(',');
+                render();
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            input.setRoute = function (text) {
+                order = String(text || '').split(',').filter(function (c) { return labels[c] && true; })
+                    .filter(function (c, i, all) { return all.indexOf(c) === i; });
+                save();
+            };
+            order = String(input.value || '').split(',').filter(function (c) { return !!labels[c]; });
+            input.type = 'hidden';
+            input.parentNode.insertBefore(ui, input.nextSibling);
+            render();
+        });
+    })();
+
+    /* ---------- Cover job card Work order: Quick route fills it; Without print shows the fixed order ---------- */
+    (function () {
+        var box = document.getElementById('jcRoute'), input = document.getElementById('id_route'),
+            quick = document.getElementById('jcRouteQuick'), colour = document.getElementById('id_print_colour');
+        if (!box || !input) return;
+        function sync() {               // the Quick route that matches the order now (blank if none)
+            if (!quick) return;
+            quick.value = Array.prototype.some.call(quick.options, function (o) { return o.value && o.value === input.value; })
+                ? input.value : '';
+        }
+        if (quick) quick.addEventListener('change', function () { if (quick.value && input.setRoute) input.setRoute(quick.value); });
+        input.addEventListener('change', sync);
+        function apply() {
+            var none = !!colour && colour.value === 'none';
+            box.querySelector('[data-rt="edit"]').hidden = none;
+            box.querySelector('[data-rt="fixed"]').hidden = !none;
+        }
+        if (colour) colour.addEventListener('change', apply);
+        var typePick = document.getElementById('id_product_type'), typesEl = document.getElementById('jcRouteTypes');
+        if (typePick && typesEl && box.hasAttribute('data-new')) {      // new card: the type's default work order
+            var defaults = JSON.parse(typesEl.textContent || '{}');
+            typePick.addEventListener('change', function () {
+                if (defaults[typePick.value] && input.setRoute) input.setRoute(defaults[typePick.value]);
+            });
+        }
+        apply();
+        sync();
+    })();
+
+    /* ---------- Job card: Print colour = Without print -> no Plate / master (and so no Previous job card) ---------- */
+    (function () {
+        var type = document.getElementById('id_product_type'), colour = document.getElementById('id_print_colour'),
+            plate = document.getElementById('id_plate_type');
+        if (!type || !colour || !plate) return;
+        var colourBox = colour.closest('.jc-pc') || colour;
+        var plates = [plate, document.getElementById('id_plate_kind')].filter(Boolean);   // Plate / master, Plate kind
+        function apply() {
+            var noPlate = colour.value === 'none' && !colourBox.classList.contains('jc-off');
+            plates.forEach(function (p) {
+                (p.closest('.field') || p).hidden = noPlate;
+                if (noPlate && p.value) {
+                    p.value = '';
+                    p.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+        }
+        type.addEventListener('change', function () { setTimeout(apply, 0); });   // after the layout is applied
+        var kindSel = document.getElementById('id_job_kind');
+        if (kindSel) kindSel.addEventListener('change', function () { setTimeout(apply, 0); });
+        colour.addEventListener('change', apply);
+        setTimeout(apply, 0);
+    })();
+
+    /* ---------- Job card: No. of plates / master = colours x sides, shown under Plate kind as it is picked
+       (saved on the card the same way; the designer can change it) ---------- */
+    (function () {
+        var kind = document.getElementById('id_plate_kind'), colour = document.getElementById('id_print_colour'),
+            sides = document.getElementById('id_sides');
+        if (!kind || !colour) return;
+        var field = kind.closest('.field') || kind.parentNode;
+        var hint = document.createElement('small');
+        hint.className = 'jc-plate-hint';
+        field.appendChild(hint);
+        var multi = parseInt(kind.getAttribute('data-mc-colours'), 10) || 4;
+        var NEED = { single: 1, double: 2, multi: multi };
+        function show() {
+            var c = NEED[colour.value], s = sides && sides.value === 'double' ? 2 : 1;
+            hint.hidden = !c;
+            if (c) hint.textContent = 'Plates: ' + (c * s) + ' (' + c + ' colour × ' + s + ' side)';
+        }
+        colour.addEventListener('change', show);
+        if (sides) sides.addEventListener('change', show);
+        show();
+    })();
+
+    /* ---------- Master > Product types: Job card layout editor. ↑ ↓ order, a new name, Show tick; the hidden box
+       keeps it as JSON {group: {title, rows: [{key, label, name, show, must}]}}. ---------- */
+    (function () {
+        document.querySelectorAll('input[data-jc-layout]').forEach(function (input) {
+            var data;
+            try { data = JSON.parse(input.value || '{}'); } catch (e) { data = {}; }
+            var ui = document.createElement('div');
+            ui.className = 'lay-edit';
+            input.parentNode.insertBefore(ui, input.nextSibling);
+            function save() { input.value = JSON.stringify(data); }
+            function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+            function render() {
+                ui.innerHTML = '';
+                Object.keys(data).forEach(function (group) {
+                    var g = data[group], rows = g.rows || [];
+                    var card = document.createElement('div');
+                    card.className = 'lay-group';
+                    card.innerHTML = '<div class="lay-title">' + esc(g.title || group) + '</div>';
+                    var table = document.createElement('table');
+                    table.className = 'lay-table';
+                    table.innerHTML = '<thead><tr><th>#</th><th>Box</th><th>Name on the job card</th><th>Show</th><th>Order</th></tr></thead>';
+                    var body = document.createElement('tbody');
+                    rows.forEach(function (r, i) {
+                        var tr = document.createElement('tr');
+                        if (!r.show) tr.className = 'off';
+                        tr.innerHTML = '<td class="lay-n">' + (i + 1) + '</td><td class="lay-box">' + esc(r.name) + '</td>' +
+                            '<td><input type="text" maxlength="40" placeholder="' + esc(r.name) + '" value="' + esc(r.label || '') + '"></td>' +
+                            '<td><label class="lay-show"><input type="checkbox"' + (r.show ? ' checked' : '') + (r.must ? ' disabled title="Always shown"' : '') + '> ' +
+                            (r.must ? 'Always' : 'Show') + '</label></td>' +
+                            '<td class="lay-move"><button type="button" class="btn btn-ghost btn-sm" data-up' + (i ? '' : ' disabled') + '>↑</button>' +
+                            '<button type="button" class="btn btn-ghost btn-sm" data-down' + (i < rows.length - 1 ? '' : ' disabled') + '>↓</button></td>';
+                        tr.querySelector('input[type=text]').addEventListener('input', function (e) { r.label = e.target.value; save(); });
+                        tr.querySelector('input[type=checkbox]').addEventListener('change', function (e) {
+                            r.show = e.target.checked; tr.classList.toggle('off', !r.show); save();
+                        });
+                        tr.querySelector('[data-up]').addEventListener('click', function () {
+                            rows.splice(i - 1, 0, rows.splice(i, 1)[0]); save(); render();
+                        });
+                        tr.querySelector('[data-down]').addEventListener('click', function () {
+                            rows.splice(i + 1, 0, rows.splice(i, 1)[0]); save(); render();
+                        });
+                        body.appendChild(tr);
+                    });
+                    table.appendChild(body);
+                    card.appendChild(table);
+                    ui.appendChild(card);
+                });
+            }
+            render();
+            save();
+        });
+    })();
+
+    /* ---------- Job card Paper details: Material name -> its Size dropdown keeps only that item's sizes
+       (one size: picked for you). Main row and "+ Add" rows. ---------- */
+    (function () {
+        var mapEl = document.getElementById('jcSizeMap'), form = document.getElementById('jobCardForm');
+        if (!mapEl || !form) return;
+        var map = JSON.parse(mapEl.textContent || '{}');
+        function isJob(el) { return el && el.tagName === 'SELECT' && /(^|-)job$/.test(el.name); }
+        function match(job, keep) {
+            var row = job.closest('tr'), size = row && row.querySelector('select[name="size"], select[name$="-size"]');
+            if (!size) return;
+            var list = map[job.value] || [];
+            Array.prototype.forEach.call(size.options, function (o) {
+                o.hidden = !!(o.value && list.length && list.indexOf(o.value) === -1);
+            });
+            var before = size.value;
+            if (size.value && size.selectedOptions[0] && size.selectedOptions[0].hidden && !keep) size.value = '';
+            if (!size.value && list.length === 1 && !keep) size.value = list[0];
+            if (size.value !== before) size.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        form.addEventListener('change', function (e) { if (isJob(e.target)) match(e.target, false); });
+        form.querySelectorAll('select').forEach(function (s) { if (isJob(s)) match(s, true); });
+    })();
+
+    /* ---------- Job card layout (Master > Job card layout): per Product type + Job type (else the product type's
+       All job types one), the order, names and Show / Hide of the header boxes and the Paper details columns.
+       Hidden boxes stay in the form (class jc-off). ---------- */
+    (function () {
+        var mapEl = document.getElementById('jcLayout'), pick = document.getElementById('id_product_type');
+        var head = document.querySelector('#jobCardForm .jc-head');
+        if (!mapEl || !pick || !head) return;
+        var map = JSON.parse(mapEl.textContent || '{}');
+        function box(code) {                         // the header grid item holding this box
+            var el = document.getElementById('id_' + code);
+            while (el && el.parentElement !== head) el = el.parentElement;
+            return el;
+        }
+        function rename(el, text) {                  // keep the red * of a required box
+            if (!el) return;
+            var star = el.querySelector('.req');
+            el.textContent = text;
+            if (star) { el.appendChild(document.createTextNode(' ')); el.appendChild(star); }
+        }
+        function applyRow(row, cols) {
+            var cells = {};
+            Array.prototype.forEach.call(row.children, function (c) {
+                if (c.hasAttribute('data-jc-col')) cells[c.getAttribute('data-jc-col')] = c;
+            });
+            var anchor = row.querySelector('.jc-sno');
+            cols.forEach(function (c) {
+                var cell = cells[c[0]];
+                if (!cell || !anchor) return;
+                anchor.after(cell);
+                anchor = cell;
+                cell.classList.toggle('jc-off', !c[2]);
+                if (cell.tagName === 'TH') rename(cell, c[1]);
+            });
+        }
+        var kindPick = document.getElementById('id_job_kind');
+        function current() {
+            var k = kindPick ? kindPick.value : '';
+            return (pick.value && (map[pick.value + ':' + k] || map[pick.value + ':'])) || map[''] || null;
+        }
+        function apply() {
+            var lay = current();
+            if (!lay) return;
+            var anchor = box('job_kind') || box('product_type');
+            (lay.header || []).forEach(function (h) {
+                var el = box(h[0]);
+                if (!el || !anchor) return;
+                anchor.after(el);
+                anchor = el;
+                el.classList.toggle('jc-off', !h[2]);
+                rename(el.querySelector('label[for="id_' + h[0] + '"]'), h[1]);
+            });
+            document.querySelectorAll('#jobCardForm .jc-table thead tr, #jcLines > tr').forEach(function (row) {
+                applyRow(row, lay.cols || []);
+            });
+        }
+        window.jcApplyRow = function (row) { var lay = current(); if (lay) applyRow(row, lay.cols || []); };
+        pick.addEventListener('change', apply);
+        if (kindPick) kindPick.addEventListener('change', apply);
+        apply();
+    })();
+
+    /* ---------- Sheet pictures (Cover details, Cutting size): the full sheet, the sheet with the cut lines (ups
+       pieces, cols across or worked out; unused part grey) and the pieces apart. Returns SVG strings. ---------- */
+    function sheetPictures(ups, w, h, cols) {
+        function svg(body) { return '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">' + body + '</svg>'; }
+        var sc = 84 / Math.max(w, h), W = w * sc, H = h * sc, X = (100 - W) / 2, Y = (100 - H) / 2;
+        var sheet = '<rect x="' + X + '" y="' + Y + '" width="' + W + '" height="' + H + '" class="cv-sh"/>';
+        var out = { paper: svg(sheet), size: svg(sheet), pieces: svg(''), svg: svg };
+        if (!ups) return out;
+        cols = Math.min(ups, cols || Math.max(1, Math.round(Math.sqrt(ups * w / h))));
+        var rows = Math.ceil(ups / cols), cw = W / cols, ch = H / rows, lines = '', bits = '', i, r, c;
+        for (i = ups; i < rows * cols; i++) {
+            r = Math.floor(i / cols); c = i % cols;
+            lines += '<rect x="' + (X + c * cw) + '" y="' + (Y + r * ch) + '" width="' + cw + '" height="' + ch + '" class="cv-waste"/>';
+        }
+        for (c = 1; c < cols; c++) lines += '<line x1="' + (X + c * cw) + '" y1="' + Y + '" x2="' + (X + c * cw) + '" y2="' + (Y + H) + '" class="cv-cut"/>';
+        for (r = 1; r < rows; r++) lines += '<line x1="' + X + '" y1="' + (Y + r * ch) + '" x2="' + (X + W) + '" y2="' + (Y + r * ch) + '" class="cv-cut"/>';
+        var gap = Math.min(cw, ch) * 0.18;
+        for (i = 0; i < ups; i++) {
+            r = Math.floor(i / cols); c = i % cols;
+            bits += '<rect x="' + (X + c * cw + gap / 2) + '" y="' + (Y + r * ch + gap / 2) + '" width="' + (cw - gap) + '" height="' + (ch - gap) + '" rx="1" class="cv-pc"/>';
+        }
+        out.size = svg(sheet + lines);
+        out.pieces = svg(bits);
+        return out;
+    }
+
+    /* ---------- Job card Cutting size (Master > Cutting sizes): 1/8 -> full sheets to cut = copies / 8 ---------- */
+    (function () {
+        var box = document.getElementById('jcCutCalc'), mapEl = document.getElementById('jcCutMap'),
+            size = document.getElementById('id_cut_size'), copies = document.getElementById('id_planned_qty');
+        if (!box || !mapEl || !size) return;
+        var map = JSON.parse(mapEl.textContent || '{}');
+        function el(key) { return box.querySelector('[data-cv="' + key + '"]'); }
+        function put(key, text) { var e = el(key); if (e) e.textContent = text; }
+        function num(n) { return Number(n).toLocaleString('en-IN'); }
+        function calc() {
+            var s = map[size.value];
+            el('hint').hidden = !!s;
+            el('result').hidden = !s;
+            if (!s) return;
+            var ups = s[0], n = copies ? parseInt(String(copies.value).replace(/,/g, ''), 10) || 0 : 0;
+            var p = sheetPictures(ups, 60, 90, s[1]);
+            el('pic-paper').innerHTML = p.paper;
+            el('pic-size').innerHTML = p.size;
+            el('pic-pieces').innerHTML = p.pieces;
+            put('ups', 'Cut into ' + ups);
+            put('upsnote', size.options[size.selectedIndex].text + ' each');
+            if (n > 0) {
+                var sheets = Math.ceil(n / ups);
+                put('sheets', num(sheets) + ' sheets');
+                put('pieces', num(sheets * ups) + ' pieces');
+                put('formula', num(n) + ' copies ÷ ' + ups + ' = ' + num(sheets) + ' sheets');
+            } else {
+                put('sheets', '—');
+                put('pieces', '—');
+                put('formula', 'type the No. of copies');
+            }
+        }
+        size.addEventListener('change', calc);
+        if (copies) copies.addEventListener('input', calc);
+        calc();
+    })();
+
+    /* ---------- Cover job card: size + paper -> covers per sheet, sheets needed (copies / covers, rounded up),
+       die size and cover stock (Master > Cover sizes / Cover papers) ---------- */
+    (function () {
+        var box = document.getElementById('jcCoverCalc'), mapEl = document.getElementById('jcCoverMap');
+        if (!box || !mapEl) return;
+        var map = JSON.parse(mapEl.textContent || '{}');
+        var size = document.getElementById('id_cover_size'), paper = document.getElementById('id_cover_paper'),
+            copies = document.getElementById('id_planned_qty');
+        if (!size || !paper) return;
+        function el(key) { return box.querySelector('[data-cv="' + key + '"]'); }
+        function put(key, text) { var e = el(key); if (e) e.textContent = text; }
+        function num(n) { return Number(n).toLocaleString('en-IN'); }
+        function pic(key, body) { var e = el(key); if (e) e.innerHTML = body; }
+        function draw(ups, kraft) {
+            var p = sheetPictures(ups, kraft ? 91 : 58.5, kraft ? 117 : 91);
+            pic('pic-paper', p.paper);
+            pic('pic-size', p.size);
+            pic('pic-pieces', p.pieces);
+            // a cover blank: body with a flap on every side, folds dashed
+            pic('pic-die', p.svg('<path class="cv-die" d="M30 14 H70 L74 26 H86 V74 H74 L70 86 H30 L26 74 H14 V26 H26 Z"/>' +
+                '<path class="cv-fold" d="M26 26 H74 V74 H26 Z"/>'));
+        }
+        function calc() {
+            var s = map.sizes[size.value], sheet = map.papers[paper.value];
+            var picked = !!(s && sheet);
+            el('hint').hidden = picked;
+            el('result').hidden = !picked;
+            if (!picked) return;
+            var ups = s[sheet];
+            var n = copies ? parseInt(String(copies.value).replace(/,/g, ''), 10) || 0 : 0;
+            var sizeName = size.options[size.selectedIndex].text;
+            draw(ups, sheet === 'kraft');
+            put('sheet', map.sheets[sheet] || '—');
+            put('ups', ups ? 'Cut into ' + ups : 'Not set');
+            put('upsnote', ups ? sizeName + ' each' : 'Set it in Master > Cover sizes');
+            if (ups && n > 0) {
+                var sheets = Math.ceil(n / ups);
+                put('sheets', num(sheets) + ' sheets');
+                put('pieces', num(sheets * ups) + ' pieces');
+                put('formula', num(sheets) + ' sheets × ' + ups);
+            } else {
+                put('sheets', '—');
+                put('pieces', '—');
+                put('formula', ups ? 'type the No. of copies' : 'covers per sheet not set');
+            }
+            put('die', s.die ? 'Die ' + s.die : 'Die not set');
+            put('dienote', n > 0 ? num(n) + ' covers' : 'die size');
+        }
+        [size, paper].forEach(function (el) { el.addEventListener('change', calc); });
+        if (copies) copies.addEventListener('input', calc);
+        calc();
+    })();
+
+    /* ---------- Job card: "Previous job card" (the picked customer's earlier jobs) fills the form for a reprint ---------- */
+    (function () {
+        var box = document.getElementById('jcPrev'), pick = document.getElementById('id_customer');
         if (!box || !pick || !pick.form) return;
-        var form = pick.form, body = box.querySelector('tbody'), empty = box.querySelector('.jc-h-empty');
-        var nameEl = box.querySelector('[data-h-name]'), cards = {}, asked = 0;
-        var esc = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+        var form = pick.form, sel = document.getElementById('jcPrevPick'), note = box.querySelector('.jc-prev-note');
+        var cards = {}, asked = 0;
         function put(name, value) {
             var el = form.elements[name];
             if (!el) return;
@@ -1758,42 +2414,159 @@
                 if (on) on.dispatchEvent(new Event('change', { bubbles: true }));
             }
         }
+        function reset(text) {
+            sel.innerHTML = '';
+            sel.add(new Option(text, ''));
+            sel.disabled = true;
+            note.hidden = true;
+        }
         function load() {
             var id = pick.value, mine = ++asked;
-            if (!id) { box.hidden = true; return; }
+            if (!id) { reset('Pick the customer first'); return; }
+            reset('Loading...');
             fetch(box.dataset.url.replace(/\/0\/jobs\/$/, '/' + id + '/jobs/'), { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
                 .then(function (r) { return r.ok ? r.json() : null; })
                 .then(function (data) {
                     if (mine !== asked || !data) return;
-                    cards = {};
-                    nameEl.textContent = '· ' + data.customer;
-                    body.innerHTML = data.cards.map(function (c) {
-                        cards[c.pk] = c;
-                        return '<tr><td><a href="/erp/production/cards/' + c.pk + '/" target="_blank" rel="noopener">' + esc(c.card_no) + '</a></td>' +
-                            '<td>' + esc(c.date) + '</td><td class="jc-wide">' + esc(c.job) + '</td><td>' + esc(c.size || '-') + '</td>' +
-                            '<td class="num">' + esc(c.qty) + '</td><td class="num">' + esc(c.total) + '</td><td>' + esc(c.status) + '</td>' +
-                            '<td><button type="button" class="btn btn-sm jc-reprint" data-reprint="' + c.pk + '">Reprint</button></td></tr>';
-                    }).join('');
-                    body.closest('table').hidden = !data.cards.length;
-                    empty.hidden = !!data.cards.length;
-                    box.hidden = false;
-                    box.classList.remove('jc-sec-in'); void box.offsetWidth; box.classList.add('jc-sec-in');
+                    all = data.cards;
+                    fill();
                 })
-                .catch(function () { box.hidden = true; });
+                .catch(function () { reset('Could not load the jobs'); });
         }
-        body.addEventListener('click', function (e) {
-            var btn = e.target.closest('[data-reprint]');
-            if (!btn) return;
-            var c = cards[btn.dataset.reprint];
+        // Only the customer's earlier cards of the Job type picked above (all of them while no Job type is picked)
+        var kindPick = form.elements['job_kind'], all = [];
+        function fill() {
+            var kind = kindPick ? String(kindPick.value || '') : '', keep = sel.value;
+            var list = all.filter(function (c) { return !kind || String(c.fill.job_kind || '') === kind; });
+            cards = {};
+            if (!list.length) {
+                reset(all.length && kind ? 'No previous job of this job type' : 'No previous job');
+                return;
+            }
+            sel.innerHTML = '';
+            sel.add(new Option('- New job (no reprint) -', ''));
+            list.forEach(function (c) {
+                cards[c.pk] = c;
+                sel.add(new Option(c.card_no + ' · ' + c.job + (c.size ? ' · ' + c.size : '') + ' · ' + c.date, c.pk));
+            });
+            sel.value = cards[keep] ? keep : '';
+            if (!cards[keep]) note.hidden = true;
+            sel.disabled = false;
+        }
+        if (kindPick) kindPick.addEventListener('change', function () { if (pick.value && all.length) fill(); });
+        sel.addEventListener('change', function () {
+            var c = cards[sel.value];
+            note.hidden = !c;
             if (!c) return;
-            Object.keys(c.fill).forEach(function (name) { put(name, c.fill[name]); });
-            body.querySelectorAll('tr').forEach(function (tr) { tr.classList.remove('is-picked'); });
-            btn.closest('tr').classList.add('is-picked');
-            btn.textContent = 'Filled ✓';
-            setTimeout(function () { btn.textContent = 'Reprint'; }, 1600);
+            // An old card without a Product type / Job type keeps the ones picked here (else the form would close)
+            Object.keys(c.fill).forEach(function (name) {
+                if (name === 'customer') return;
+                if ((name === 'product_type' || name === 'job_kind') && !c.fill[name]) return;
+                put(name, c.fill[name]);
+            });
         });
         pick.addEventListener('change', load);
         if (pick.value) load();
+        // Shown only when Plate = Existing plate (a reprint on the old plate)
+        var plate = form.elements['plate_type'];
+        function showBox() {
+            var old = !!plate && plate.value === 'old';
+            box.hidden = !old;
+            if (!old && sel.value) { sel.value = ''; note.hidden = true; }
+        }
+        if (plate) plate.addEventListener('change', showBox);
+        showBox();
+    })();
+
+    /* ---------- Job card: Materials needed starts with one row, "+ Add" adds the next ---------- */
+    (function () {
+        var table = document.getElementById('matTable'), tpl = document.getElementById('matRowTpl');
+        var total = document.querySelector('[name="mat-TOTAL_FORMS"]');
+        if (!table || !tpl || !total) return;
+        var body = table.tBodies[0];
+        function renumber() {
+            Array.prototype.forEach.call(body.rows, function (r, i) { var c = r.querySelector('.jc-sno'); if (c) c.textContent = i + 1; });
+        }
+        table.addEventListener('click', function (e) {
+            if (e.target.closest('[data-mat-add]')) {
+                var i = parseInt(total.value, 10) || 0;
+                body.insertAdjacentHTML('beforeend', tpl.innerHTML.replace(/__prefix__/g, String(i)).replace(/__n__/g, String(body.rows.length + 1)));
+                total.value = i + 1;
+                var row = body.rows[body.rows.length - 1];
+                row.classList.add('jc-sec-in');
+                var sel = row.querySelector('select');
+                if (sel && typeof makeSearchable === 'function') {      // type to search, like the other dropdowns
+                    makeSearchable(sel);
+                    var trig = sel.parentNode.querySelector('.ss-trigger');
+                    if (trig) trig.focus();
+                } else if (sel) sel.focus();
+                return;
+            }
+            var drop = e.target.closest('[data-mat-drop]');
+            if (drop) {                     // a row added here: take it out (a missing form number is just skipped)
+                drop.closest('tr').remove();
+                renumber();
+            }
+        });
+        renumber();
+    })();
+
+    /* ---------- Job card (new): "+ Add" in Paper details adds one more work row; each row is saved as its own
+       job card for the same customer (so the Inward mapping screen maps each work on its own) ---------- */
+    (function () {
+        var body = document.getElementById('jcLines'), tpl = document.getElementById('lineRowTpl');
+        var total = document.querySelector('[name="line-TOTAL_FORMS"]');
+        if (!body || !tpl || !total) return;
+        var money = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        function renumber() {
+            Array.prototype.forEach.call(body.rows, function (r, i) {
+                var c = r.querySelector('.jc-sno'), n = c && c.querySelector('span');
+                (n || c).textContent = i + 1;
+            });
+        }
+        function balance(row) {
+            var out = row.querySelector('[data-line-balance]');
+            if (!out) return;
+            var v = function (k) { var el = row.querySelector('[name$="-' + k + '"]'); return el ? parseFloat(el.value) || 0 : 0; };
+            out.textContent = '₹' + money.format(v('total_amount') - v('advance'));
+        }
+        function matchSections(row) {      // Paper size / Side cells follow the header (Product type settings)
+            row.querySelectorAll('[data-jc-section]').forEach(function (c) {
+                var th = document.querySelector('th[data-jc-section="' + c.getAttribute('data-jc-section') + '"]');
+                c.hidden = !!(th && th.hidden);
+            });
+        }
+        body.addEventListener('click', function (e) {
+            if (e.target.closest('[data-line-add]')) {
+                var i = parseInt(total.value, 10) || 0;
+                body.insertAdjacentHTML('beforeend', tpl.innerHTML.replace(/__prefix__/g, String(i)).replace(/__n__/g, String(body.rows.length + 1)));
+                total.value = i + 1;
+                var row = body.rows[body.rows.length - 1];
+                row.classList.add('jc-sec-in');
+                matchSections(row);
+                if (window.jcApplyRow) window.jcApplyRow(row);         // Product type layout: order / Show / Hide
+                row.querySelectorAll('select:not([multiple])').forEach(function (sel) {
+                    if (typeof makeSearchable === 'function') makeSearchable(sel);
+                });
+                var first = row.querySelector('.ss-trigger, select, input:not([type=hidden])');
+                if (first) first.focus();
+                return;
+            }
+            var drop = e.target.closest('[data-line-drop]');
+            if (drop) {                     // an added row: take it out (a missing form number is just skipped)
+                drop.closest('tr').remove();
+                renumber();
+            }
+        });
+        body.addEventListener('input', function (e) {
+            var row = e.target.closest('tr.jc-line');
+            if (row) balance(row);
+        });
+        Array.prototype.forEach.call(body.querySelectorAll('tr.jc-line'), function (row) { balance(row); matchSections(row); });
+        document.getElementById('id_product_type') && document.getElementById('id_product_type').addEventListener('change', function () {
+            setTimeout(function () { body.querySelectorAll('tr.jc-line').forEach(matchSections); }, 0);
+        });
+        renumber();
     })();
 
     /* ---------- Material requirement entry: pick card, add / remove rows, live Total req ---------- */
@@ -1808,9 +2581,9 @@
             var v = function (k) { var el = row.querySelector('[name$="-' + k + '"]'); return el ? parseFloat(el.value) : NaN; };
             var qty = row.querySelector('[name$="-qty"]');
             if (!qty) return;
-            var copies = v('copies'), ups = v('ups'), waste = v('waste_pct') || 0;
-            if (copies > 0 && ups > 0) {
-                var sheets = Math.ceil(copies / ups);
+            var copies = v('copies'), waste = v('waste_pct') || 0;     // Total req = copies + wastage %
+            if (copies > 0) {
+                var sheets = Math.ceil(copies);
                 qty.placeholder = String(sheets + (waste > 0 ? Math.ceil(sheets * waste / 100) : 0));
             } else {
                 qty.placeholder = 'Auto';
@@ -1818,6 +2591,11 @@
         }
         form.addEventListener('input', function (e) { var row = e.target.closest('.mr-row'); if (row) calc(row); });
         body.querySelectorAll('.mr-row').forEach(calc);
+        function searchable(root) {        // type to search, like the other dropdowns
+            if (typeof makeSearchable !== 'function') return;
+            root.querySelectorAll('select:not([multiple])').forEach(function (s) { makeSearchable(s); });
+        }
+        searchable(form);
         var add = document.querySelector('[data-add-req]');
         if (add && tpl && total) add.addEventListener('click', function () {
             var i = parseInt(total.value, 10) || 0;
@@ -1826,8 +2604,12 @@
             total.value = i + 1;
             var row = body.rows[body.rows.length - 1];
             row.classList.add('jc-sec-in');
-            var sel = row.querySelector('select');
-            if (sel) sel.focus();
+            var copies = row.querySelector('[name$="-copies"]');
+            if (copies && !copies.value && form.dataset.copies) copies.value = form.dataset.copies;   // from the job card
+            calc(row);
+            searchable(row);
+            var trig = row.querySelector('.ss-trigger, select');
+            if (trig) trig.focus();
         });
         body.addEventListener('click', function (e) {
             var del = e.target.closest('[data-del-req]');
@@ -1882,10 +2664,184 @@
         sum();
     })();
 
+    /* ---------- Buttons with data-confirm-click ask first ---------- */
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-confirm-click]');
+        if (b && !window.confirm(b.dataset.confirmClick)) e.preventDefault();
+    }, true);
+
+    /* ---------- Inward mapping: tick all, live sums, ticking a card fills the balance left ---------- */
+    (function () {
+        var form = document.getElementById('mapForm');
+        if (!form) return;
+        var num = function (v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; };
+        var fmt = function (n) { return String(Math.round(n * 1000) / 1000); };
+        var inwards = function () { return Array.prototype.slice.call(form.querySelectorAll('input[name="inwards"]')); };
+        var cards = function () { return Array.prototype.slice.call(form.querySelectorAll('input[name="cards"]')); };
+        var qtyOf = function (box) { return box.closest('tr').querySelector('.map-qty'); };
+        var btn = form.querySelector('[data-map-btn]'), info = form.querySelector('[data-map-info]');
+        function sums() {
+            var bal = inwards().filter(function (b) { return b.checked; }).reduce(function (t, b) { return t + num(b.dataset.bal); }, 0);
+            var want = cards().filter(function (b) { return b.checked; }).reduce(function (t, b) { return t + num(qtyOf(b).value); }, 0);
+            form.querySelector('[data-map-bal]').textContent = fmt(bal);
+            form.querySelector('[data-map-want]').textContent = fmt(want);
+            var ok = bal > 0 && want > 0 && want <= bal;
+            if (btn) btn.disabled = !ok;
+            if (info) info.textContent = want > bal ? 'Map qty is more than the ticked balance.' : (ok ? 'Ready: click Map selected.' : 'Tick 1+ inward rows and 1+ job cards, then click Map selected.');
+            return { bal: bal, want: want };
+        }
+        form.addEventListener('change', function (e) {
+            var t = e.target;
+            if (t.dataset.checkAll) {
+                (t.dataset.checkAll === 'inwards' ? inwards() : cards()).forEach(function (b) { b.checked = t.checked; b.dispatchEvent(new Event('change', { bubbles: true })); });
+            } else if (t.name === 'cards' && t.checked && !num(qtyOf(t).value)) {
+                var s = sums(), left = s.bal - s.want;
+                if (left > 0) qtyOf(t).value = fmt(left);
+            } else if (t.name === 'cards' && !t.checked) {
+                qtyOf(t).value = '';
+            }
+            sums();
+        });
+        form.addEventListener('input', function (e) {
+            if (e.target.classList.contains('map-qty')) {
+                var box = e.target.closest('tr').querySelector('input[name="cards"]');
+                if (box) box.checked = num(e.target.value) > 0;
+                sums();
+            }
+        });
+        sums();
+    })();
+
     /* ---------- Forms with data-confirm ask before they post (e.g. Undo an issue) ---------- */
     document.addEventListener('submit', function (e) {
         var f = e.target;
         if (f.matches && f.matches('form[data-confirm]') && !window.confirm(f.dataset.confirm)) e.preventDefault();
     });
 
+})();
+
+/* Page back button: go to the previous page of this site, else the dashboard (the link's href). */
+(function () {
+    var btn = document.querySelector('[data-page-back]');
+    if (!btn) return;
+    btn.addEventListener('click', function (e) {
+        var ref = document.referrer;
+        if (ref && ref.indexOf(location.origin) === 0 && ref !== location.href && history.length > 1) {
+            e.preventDefault();
+            history.back();
+        }
+    });
+})();
+
+/* Breadcrumb: the last crumb is the page's own title. */
+(function () {
+    var cur = document.querySelector('[data-crumb-cur]');
+    var title = document.querySelector('.head-title .head-text');
+    if (cur && title) cur.textContent = title.textContent.trim();
+})();
+
+/* List pages: the "+ New ..." create button moves up to the page bar, on the right. */
+(function () {
+    var slot = document.querySelector('[data-page-actions]');
+    if (!slot) return;
+    document.querySelectorAll('.panel').forEach(function (panel) {
+        if (!panel.querySelector('[data-list-foot]')) return;   // only a list's own panel
+        panel.querySelectorAll('.panel-head a.btn-accent').forEach(function (btn) {
+            if (btn.textContent.trim().charAt(0) !== '+') return;
+            var bar = btn.parentNode;
+            slot.appendChild(btn);
+            if (bar && bar !== panel.querySelector('.panel-head') && !bar.children.length) bar.remove();
+        });
+    });
+})();
+
+/* Job card: Cutting ticks sit beside the Cutting size; Needed by + Remarks sit in Binding's empty right side.
+   Each block goes back to its own box when the box it moved to is hidden for the product type. */
+(function () {
+    var form = document.getElementById('jobCardForm');
+    if (!form) return;
+    var moves = [
+        { item: form.querySelector('[data-jc-cut-ticks]'), slot: form.querySelector('[data-jc-cut-slot]'),
+          home: form.querySelector('[data-jc-cut-home]'), host: form.querySelector('[data-jc-cutsize]') },
+        { item: form.querySelector('[data-jc-due-home]'), slot: form.querySelector('[data-jc-due-slot]'),
+          home: form.querySelector('.jc-foot'), host: form.querySelector('[data-jc-section="binding"]') }
+    ].filter(function (m) { return m.item && m.slot && m.home && m.host; });
+    if (!moves.length) return;
+    var shown = function (el) { return !el.hidden && !el.closest('[hidden]'); };
+    var place = function () {
+        moves.forEach(function (m) {
+            var there = shown(m.host) && (m.home.hasAttribute('data-jc-cut-home') ? !m.home.hidden : true);
+            if (there && m.item.parentNode !== m.slot) m.slot.appendChild(m.item);
+            if (!there && m.item.parentNode === m.slot) m.home.insertBefore(m.item, m.home.querySelector('.jc-buttons'));
+            if (m.home.hasAttribute('data-jc-cut-home')) m.home.classList.toggle('jc-moved-out', there);
+            m.slot.classList.toggle('jc-slot-on', there);
+        });
+    };
+    // Cutting size is only for cutting before printing: shown while "Before printing" is ticked
+    var calc = document.getElementById('jcCutCalc');
+    var before = form.querySelector('input[name="cut_before"]');
+    var cutSel = form.querySelector('select[name="cut_size"]');
+    var pre = function () {
+        if (!calc || !before) return;
+        var inSlot = moves[0] && moves[0].item.parentNode === moves[0].slot;
+        var off = inSlot && !before.checked;
+        calc.classList.toggle('jc-no-pre', off);
+        if (off && cutSel && cutSel.value) {
+            cutSel.value = '';
+            cutSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    };
+    if (before) before.addEventListener('change', pre);
+    var placed = place;
+    place = function () { placed(); pre(); };
+    var watch = new MutationObserver(place);
+    moves.forEach(function (m) {
+        [m.host, m.home, m.host.parentNode].forEach(function (el) { watch.observe(el, { attributes: true, attributeFilter: ['hidden'] }); });
+    });
+    place();
+})();
+
+/* Job card copy cards: click a card to tick that copy (1st, 2nd ...); a ticked copy shows its colour dropdown
+   (White to start), unticking clears it. The dot shows the colour picked. */
+(function () {
+    var COLOURS = { white: '#ffffff', pink: '#f9a8d4', yellow: '#fde047', green: '#86efac', blue: '#93c5fd',
+                    orange: '#fdba74', brown: '#c8a27a' };
+    document.querySelectorAll('[data-copy-card]').forEach(function (card) {
+        var dot = card.querySelector('[data-copy-dot]'), sel = card.querySelector('select');
+        if (!sel) return;
+        card.tabIndex = 0;
+        card.setAttribute('role', 'checkbox');
+        var paint = function () {
+            var on = card.classList.contains('on');
+            var c = COLOURS[(sel.value || '').trim().toLowerCase()];
+            dot.style.background = on && c ? c : '';
+            card.setAttribute('aria-checked', on ? 'true' : 'false');
+        };
+        var set = function (on) {
+            card.classList.toggle('on', on);
+            if (on && !sel.value) sel.value = sel.options[1] ? sel.options[1].value : '';
+            if (!on) sel.value = '';
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        card.classList.toggle('on', !!sel.value);
+        card.addEventListener('click', function (e) {
+            if (e.target.closest('.jc-copy-colour')) return;      // using the dropdown
+            set(!card.classList.contains('on'));
+        });
+        card.addEventListener('keydown', function (e) {
+            if ((e.key === ' ' || e.key === 'Enter') && e.target === card) { e.preventDefault(); set(!card.classList.contains('on')); }
+        });
+        sel.addEventListener('change', paint);
+        paint();
+    });
+})();
+
+/* Master > Job card layout: picking the Product type or Job type opens its layout (a new Product type starts on
+   All job types). */
+(function () {
+    var form = document.getElementById('jlPick');
+    if (!form) return;
+    var type = document.getElementById('jlType'), kind = document.getElementById('jlKind');
+    type.addEventListener('change', function () { if (kind) kind.value = ''; form.submit(); });
+    if (kind) kind.addEventListener('change', function () { form.submit(); });
 })();

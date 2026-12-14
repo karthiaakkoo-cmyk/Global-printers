@@ -20,10 +20,10 @@
     </form>
     <div class="table-wrap">
         <table class="table">
-            <thead><tr><th>Card no.</th><th>Date</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>Stage</th><th class="num">Total req</th><th class="num">Issued</th><th>Requirement</th><th></th></tr></thead>
+            <thead><tr><th class="num">S.No</th><th>Card no.</th><th>Date</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>Stage</th><th class="num">Total req</th><th class="num">Issued</th><th>Requirement</th><th></th></tr></thead>
             <tbody>
             {% for c in page %}
-                <tr>
+                <tr><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
                     <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
                     <td>{{ c.customer.name }}</td>
@@ -36,7 +36,7 @@
                     <td class="nowrap"><a href="{% url 'erp:requirement_entry' c.pk %}" class="btn btn-ghost btn-sm">{% if c.n_rows %}Open{% else %}+ Requirement{% endif %}</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="10" class="empty">No job cards{% if q or show %} for this search{% endif %}.</td></tr>
+                <tr><td colspan="11" class="empty">No job cards{% if q or show %} for this search{% endif %}.</td></tr>
             {% endfor %}
             </tbody>
         </table>

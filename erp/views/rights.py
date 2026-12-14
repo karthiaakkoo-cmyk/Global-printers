@@ -24,6 +24,55 @@ def _int(value):
     return int(value) if str(value or '').isdigit() else None
 
 
+# The permission cards, laid out like the menu bar: (card, icon, [(group, module key or [page keys])]).
+# A module key brings that module's own groups. Pages not placed here go to the last card.
+CARDS = [
+    ('Master Creation', 'database', 'master'),
+    ('Job Card', 'gear', [('Quotations', ['job_orders', 'costing', 'print']),
+                          ('Job cards', ['job_cards', 'machine_board']),
+                          ('Department screens', ['designer_desk', 'printing_desk', 'cutting_desk', 'binding_desk',
+                                                  'packing_desk', 'delivery_desk']),
+                          ('Outsource work', ['outsource'])]),
+    ('Consumable', 'cart', [('Purchase', ['purchase_orders', 'purchases', 'supplier_ledger']),
+                            ('Stock', ['stock_movements', 'consumption', 'stock_ledger', 'stock_reorder']),
+                            ('Job flow', ['inward', 'requirements', 'issue_desk', 'material_approval', 'bill_desk'])]),
+    ('Dashboard', 'dashboard', 'dashboard'),
+    ('Sales & CRM', 'phone', 'leads'),
+    ('Finance & Accounts', 'wallet', 'accounts'),
+    ('Security', 'alert', 'security'),
+]
+
+
+def _row(p, have):
+    cells = [{'key': a, 'label': access.ACTION_LABELS[a], 'on': a in have} for a in ACTIONS if a in p.actions]
+    return {'key': p.key, 'label': p.label, 'cells': cells, 'on': bool(have), 'many': len(cells) > 1}
+
+
+def _cards(current):
+    """Permission cards: groups of page rows, each with its action chips."""
+    mods = {m.key: m for m in access.MODULES}
+    placed, cards = set(), []
+    for label, icon, spec in CARDS:
+        groups = ([(g.label, [p.key for p in g.pages]) for g in mods[spec].groups] if isinstance(spec, str) else spec)
+        out = []
+        for glabel, keys in groups:
+            rows = [_row(access.PAGES[k], current.get(k, [])) for k in keys if k in access.PAGES and k not in placed]
+            placed.update(r['key'] for r in rows)
+            if rows:
+                out.append({'label': glabel, 'pages': rows})
+        cards.append({'label': label, 'icon': icon, 'groups': out})
+    rest = [_row(p, current.get(p.key, [])) for p in access.PAGES.values() if p.key not in placed]
+    if rest:
+        cards[-1]['groups'].append({'label': 'Other', 'pages': rest})
+    for c in cards:
+        pages = [r for g in c['groups'] for r in g['pages']]
+        c['on'], c['total'] = sum(1 for r in pages if r['on']), len(pages)
+        c['acts_on'] = sum(1 for r in pages for cell in r['cells'] if cell['on'])
+        c['acts_total'] = sum(len(r['cells']) for r in pages)
+        c['pct'] = round(c['acts_on'] * 100 / c['acts_total']) if c['acts_total'] else 0
+    return cards
+
+
 def _modules(current):
     """Modules with their groups and a matrix row per page (one cell per action, None if not used)."""
     modules = []
@@ -113,7 +162,9 @@ def rights_view(request):
         'own_rights': profile is not None and profile.rights is not None,
         'target_full': target is not None and erp_permission(target) == UserProfile.FULL,
         'dept_not_set': dept is not None and not dept.rights,
-        'modules': modules, 'actions': [{'key': a, 'label': access.ACTION_LABELS[a]} for a in ACTIONS],
+        'modules': modules, 'cards': _cards(access.clean_rights(current)),
+        'screens_on': sum(1 for v in access.clean_rights(current).values() if v), 'screens_total': len(access.PAGES),
+        'actions': [{'key': a, 'label': access.ACTION_LABELS[a]} for a in ACTIONS],
         'total_on': on, 'total': access.TOTAL_ACTIONS,
         'total_pct': round(on * 100 / access.TOTAL_ACTIONS) if access.TOTAL_ACTIONS else 0,
         'user_count': users.count(),

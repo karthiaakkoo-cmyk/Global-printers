@@ -31,14 +31,14 @@
     <div class="table-wrap">
         <table class="table sheet dk-table">
             <thead>
-                <tr>
-                    <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th><th>Machine</th>
+                <tr><th class="num">S.No</th>
+                    <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th><th>Machine</th><th>Operator</th>
                     <th class="num">Planned</th><th class="num">Good copies</th><th class="num">Waste</th><th class="num">Hours</th><th></th>
                 </tr>
             </thead>
             <tbody>
             {% for c in page %}
-                <tr class="clickable{% if c.late and c.stage == 'ready' or c.late and c.stage == 'printing' %} row-late{% endif %}{% if c.stage != 'ready' and c.stage != 'printing' %} dk-row-done{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                <tr class="clickable{% if c.late and c.stage == 'ready' or c.late and c.stage == 'printing' %} row-late{% endif %}{% if c.stage != 'ready' and c.stage != 'printing' %} dk-row-done{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
                     {% if c.stage == 'ready' and can_edit %}
                     <td><select name="to" form="pr-{{ c.pk }}" class="dk-in dk-short dk-status dk-st-ready" data-autosubmit data-no-search aria-label="Status of {{ c.card_no }}">
@@ -69,7 +69,15 @@
                     <td>{{ c.customer.name }}</td>
 
                     {% if c.stage == 'ready' and can_edit %}
-                    <td><span class="dk-machine">{{ c.machine|default_if_none:"-" }}</span></td>
+                    <td>{% if c.machine_id %}<span class="dk-machine">{{ c.machine }}</span>{% else %}<select name="machine" form="pr-{{ c.pk }}" class="dk-in dk-mc" data-no-search aria-label="Machine for {{ c.card_no }}">
+                            <option value="">Select machine</option>
+                            {% for m, why in c.machine_opts %}<option value="{{ m.pk }}" {% if m.pk == c.machine_pick %}selected{% endif %}>{{ m.name }}{% if why %} ✕ {{ why }}{% else %} ✓{% endif %}</option>{% endfor %}
+                        </select>{% endif %}{% if c.machine_misfit %}<div class="dk-mc-warn" title="Master > Machines: colours / Prints from">⚠ {{ c.machine_misfit }}</div>{% endif %}{% if c.print_colour or c.plate_kind %}<div class="muted small">{% if c.print_colour %}{{ c.get_print_colour_display }}{% endif %}{% if c.print_colour and c.plate_kind %} · {% endif %}{% if c.plate_kind %}{{ c.get_plate_kind_display }}{% endif %}{% if c.plates %} ×{{ c.plates }}{% endif %}</div>{% endif %}</td>
+                    <td><form method="post" action="{% url 'erp:printing_action' c.pk %}" class="dk-op-form">{% csrf_token %}<input type="hidden" name="action" value="operator"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <select name="operator" class="dk-in dk-op" data-autosubmit data-no-search aria-label="Operator of {{ c.card_no }}">
+                            <option value="">Select operator</option>
+                            {% for o in operators %}<option value="{{ o.pk }}" {% if o.pk == c.operator_id %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+                        </select></form></td>
                     <td class="num">{{ c.planned_qty|inr:0 }}</td>
                     <td class="num">—</td><td class="num">—</td><td class="num">—</td>
                     <td class="dk-btns">
@@ -81,7 +89,12 @@
                         </form>
                     </td>
                     {% elif c.stage == 'printing' and can_edit %}
-                    <td><span class="dk-machine">{{ c.machine|default_if_none:"-" }}</span></td>
+                    <td><span class="dk-machine">{{ c.machine|default_if_none:"-" }}</span>{% if c.print_colour or c.plate_kind %}<div class="muted small">{% if c.print_colour %}{{ c.get_print_colour_display }}{% endif %}{% if c.print_colour and c.plate_kind %} · {% endif %}{% if c.plate_kind %}{{ c.get_plate_kind_display }}{% endif %}{% if c.plates %} ×{{ c.plates }}{% endif %}</div>{% endif %}</td>
+                    <td><form method="post" action="{% url 'erp:printing_action' c.pk %}" class="dk-op-form">{% csrf_token %}<input type="hidden" name="action" value="operator"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <select name="operator" class="dk-in dk-op" data-autosubmit data-no-search aria-label="Operator of {{ c.card_no }}">
+                            <option value="">Select operator</option>
+                            {% for o in operators %}<option value="{{ o.pk }}" {% if o.pk == c.operator_id %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+                        </select></form></td>
                     <td class="num">{{ c.planned_qty|inr:0 }}</td>
                     <td class="num"><input type="number" name="good_qty" form="pd-{{ c.pk }}" class="dk-in dk-num" min="1" required value="{% if c.good_qty %}{{ c.good_qty }}{% endif %}" aria-label="Good copies of {{ c.card_no }}"></td>
                     <td class="num"><input type="number" name="waste_qty" form="pd-{{ c.pk }}" class="dk-in dk-num" min="0" value="{% if c.waste_qty %}{{ c.waste_qty }}{% endif %}" aria-label="Waste of {{ c.card_no }}"></td>
@@ -97,7 +110,8 @@
                         </form>
                     </td>
                     {% else %}
-                    <td><span class="dk-machine">{{ c.machine|default_if_none:"-" }}</span></td>
+                    <td><span class="dk-machine">{{ c.machine|default_if_none:"-" }}</span>{% if c.print_colour or c.plate_kind %}<div class="muted small">{% if c.print_colour %}{{ c.get_print_colour_display }}{% endif %}{% if c.print_colour and c.plate_kind %} · {% endif %}{% if c.plate_kind %}{{ c.get_plate_kind_display }}{% endif %}{% if c.plates %} ×{{ c.plates }}{% endif %}</div>{% endif %}</td>
+                    <td>{{ c.operator|default_if_none:"—" }}</td>
                     <td class="num">{{ c.planned_qty|inr:0 }}</td>
                     <td class="num">{% if c.good_qty %}{{ c.good_qty|inr:0 }}{% else %}—{% endif %}</td>
                     <td class="num">{% if c.good_qty %}{{ c.waste_qty|inr:0 }}{% else %}—{% endif %}</td>
@@ -106,7 +120,7 @@
                     {% endif %}
                 </tr>
             {% empty %}
-                <tr><td colspan="11" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to print. Jobs come here when the design is Approved.{% endif %}</td></tr>
+                <tr><td colspan="13" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to print. Jobs come here when the design is Approved.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

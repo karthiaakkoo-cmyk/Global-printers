@@ -11,8 +11,7 @@
 </div></section>
 {% else %}
 
-<form method="get" class="rx-top" id="rightsFilter">
-    <input type="hidden" name="tab" value="{{ tab }}">
+<div class="rx-top">
     <div class="rx-depts" role="list" aria-label="Departments">
         {% for d in departments %}
         <a role="listitem" href="?department={{ d.pk }}&amp;tab={{ tab }}" class="rx-dept{% if d.pk == dept.pk %} on{% endif %}"{% if d.pk == dept.pk %} aria-current="true"{% endif %}>
@@ -20,120 +19,133 @@
         </a>
         {% endfor %}
     </div>
-    <input type="hidden" name="department" value="{{ dept.pk }}">
-    <label class="rx-for">
-        <span>Rights for</span>
-        <select name="user" data-autosubmit>
-            <option value="">Whole department ({{ user_count }} user{{ user_count|pluralize }})</option>
-            {% for u in users %}<option value="{{ u.pk }}" {% if target and u.pk == target.pk %}selected{% endif %}>{{ u.get_full_name|default:u.username }} only</option>{% endfor %}
-        </select>
-    </label>
-</form>
-
-{% if full_users %}
-<div class="rx-full-note">
-    <span class="rx-full-ico">{% include 'erp/partials/icon.html' with name='info' %}</span>
-    <div>
-        <strong>Full access: {% for u in full_users %}{{ u.get_full_name|default:u.username }}{% if u == user %} (you){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</strong>
-        <span>They can do everything, so page ticks here do not apply to them. Mobile numbers stay hidden for them too, unless their department has Security → “See full mobile numbers” or it is switched on for them in <a href="{% url 'erp:user_list' %}">Users</a>.</span>
+    {% if full_users %}
+    <div class="rx-full-note">
+        <span class="rx-full-ico">{% include 'erp/partials/icon.html' with name='info' %}</span>
+        <div class="rx-full-text" title="They can do everything, so page ticks here do not apply to them. Mobile numbers stay hidden for them too, unless their department has Security → See full mobile numbers, or it is switched on for them in Users.">
+            <strong>Full access: {% for u in full_users %}{{ u.get_full_name|default:u.username }}{% if u == user %} (you){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</strong>
+            <span>· ticks here do not apply to them</span>
+        </div>
+        <form method="post" action="{% url 'erp:my_phones' %}" class="rx-my-phones">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <input type="hidden" name="show" value="{% if my_phones %}0{% else %}1{% endif %}">
+            <span>Numbers for you: <b>{% if show_phones %}Shown in full{% else %}Hidden{% endif %}</b></span>
+            <button type="submit" class="btn btn-sm {% if my_phones %}btn-ghost{% else %}btn-primary{% endif %}">{% if my_phones %}Hide numbers from me{% else %}Show full numbers to me{% endif %}</button>
+        </form>
     </div>
-    <form method="post" action="{% url 'erp:my_phones' %}" class="rx-my-phones">
-        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-        <input type="hidden" name="show" value="{% if my_phones %}0{% else %}1{% endif %}">
-        <span>Numbers for you: <b>{% if show_phones %}Shown in full{% else %}Hidden{% endif %}</b></span>
-        <button type="submit" class="btn btn-sm {% if my_phones %}btn-ghost{% else %}btn-primary{% endif %}">{% if my_phones %}Hide numbers from me{% else %}Show full numbers to me{% endif %}</button>
+    {% endif %}
+    <form method="get" id="rightsFilter" class="rx-for-form">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="hidden" name="department" value="{{ dept.pk }}">
+        <label class="rx-for">
+            <span>Rights for</span>
+            <select name="user" data-autosubmit>
+                <option value="">Whole department ({{ user_count }} user{{ user_count|pluralize }})</option>
+                {% for u in users %}<option value="{{ u.pk }}" {% if target and u.pk == target.pk %}selected{% endif %}>{{ u.get_full_name|default:u.username }} only</option>{% endfor %}
+            </select>
+        </label>
     </form>
 </div>
-{% endif %}
 
-<form method="post" class="rx" id="rightsForm">
+<form method="post" class="pm" id="rightsForm">
     {% csrf_token %}
     <input type="hidden" name="department" value="{{ dept.pk }}">
-    <input type="hidden" name="tab" value="{{ tab }}" data-rx-tab>
     {% if target %}<input type="hidden" name="user" value="{{ target.pk }}">{% endif %}
 
-    <aside class="rx-side">
-        <div class="rx-total">
-            <div class="rx-ring" style="--p: {{ total_pct }}" data-total-ring><span data-total-pct>{{ total_pct }}%</span></div>
-            <div class="rx-total-text">
-                {% if target %}
-                    <strong>{{ target.get_full_name|default:target.username }}</strong>
-                    <small>{{ dept.name }} · Applies to this user only</small>
-                {% else %}
-                    <strong>{{ dept.name }}</strong>
-                    <small>Whole department</small>
-                {% endif %}
-                <small><b data-total-on>{{ total_on }}</b> of {{ total }} rights on</small>
-            </div>
+    <div class="pm-bar">
+        <div class="pm-title">{% include 'erp/partials/icon.html' with name='database' %}<strong>Department Rights</strong></div>
+        <div class="pm-views" role="group" aria-label="Layout">
+            <button type="button" data-view="cards">{% include 'erp/partials/icon.html' with name='dashboard' %} Cards</button>
+            <button type="button" data-view="accordion">{% include 'erp/partials/icon.html' with name='list' %} Accordion</button>
+            <button type="button" data-view="tabs">{% include 'erp/partials/icon.html' with name='card' %} Tabs</button>
         </div>
-        <nav class="rx-mods" aria-label="Modules">
-            {% for mod in modules %}
-            <button type="button" class="rx-mod{% if mod.key == tab %} on{% endif %}" data-mod-tab="{{ mod.key }}">
-                <span class="rx-mod-ico">{% include 'erp/partials/icon.html' with name=mod.icon %}</span>
-                <span class="rx-mod-name">{{ mod.label }}</span>
-                <span class="rx-mod-count"><b data-mod-on="{{ mod.key }}">{{ mod.on }}</b>/{{ mod.total }}</span>
-                <span class="rx-mod-bar"><i data-mod-bar="{{ mod.key }}" style="width: {{ mod.pct }}%"></i></span>
-            </button>
-            {% endfor %}
-        </nav>
-    </aside>
+        <label class="pm-find">{% include 'erp/partials/icon.html' with name='search' %}<input type="search" placeholder="Find a page..." aria-label="Find a page" data-rx-search></label>
+        <button type="submit" class="pm-save pm-save-top">Save permissions</button>
+    </div>
 
-    <section class="rx-main">
-        {% if target_full %}<div class="msg msg-info">{{ target.get_full_name|default:target.username }} has Full access, so these rights do not limit them.</div>{% endif %}
-        {% if target and not own_rights %}<div class="msg msg-info">Showing the {{ dept.name }} department rights. Saving gives this user their own rights.</div>{% endif %}
-        {% if not target and dept_not_set %}<div class="msg msg-info">Not set yet: these are the default rights (everything except Master Data). Save to keep them.</div>{% endif %}
-
-        <div class="rx-toolbar">
-            <input type="search" placeholder="Find a page..." aria-label="Find a page" data-rx-search>
-            <div class="rx-presets" role="group" aria-label="Set this module">
-                <span>This module:</span>
-                <button type="button" data-preset="all">Full</button>
-                <button type="button" data-preset="view">View only</button>
-                <button type="button" data-preset="none">None</button>
-            </div>
-            <div class="rx-actions">
-                {% if target and own_rights %}<button type="submit" name="reset" value="1" class="btn btn-ghost btn-sm">Use department rights</button>{% endif %}
-                <button type="submit" class="btn btn-accent">Save rights</button>
-            </div>
+    <div class="pm-who">
+        <span class="pm-avatar">{% if target %}{{ target.get_full_name|default:target.username|slice:':1'|upper }}{% else %}{{ dept.name|slice:':1'|upper }}{% endif %}</span>
+        <div>
+            <strong>{% if target %}{{ target.get_full_name|default:target.username }}{% else %}{{ dept.name }}{% endif %}</strong>
+            <small>{% if target %}Department: {{ dept.name }} · Applies to this user only{% else %}Whole department · {{ user_count }} user{{ user_count|pluralize }}{% endif %}</small>
         </div>
+    </div>
 
-        {% for mod in modules %}
-        <div class="rx-panel" data-mod="{{ mod.key }}"{% if mod.key != tab %} hidden{% endif %}>
-            <div class="table-wrap">
-                <table class="rx-matrix">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="rx-page-col">{{ mod.label }}</th>
-                            {% for a in actions %}
-                            <th scope="col"><label class="rx-colhead" title="Tick {{ a.label }} on every page of {{ mod.label }}"><input type="checkbox" data-col="{{ a.key }}"><span>{{ a.label }}</span></label></th>
-                            {% endfor %}
-                        </tr>
-                    </thead>
-                    {% for g in mod.groups %}
-                    <tbody data-group>
-                        <tr class="rx-group">
-                            <th colspan="{{ actions|length|add:1 }}" scope="rowgroup">
-                                <label><input type="checkbox" data-group-all> {{ g.label }}</label>
-                                <span class="rx-gcount">{{ g.pages|length }} page{{ g.pages|length|pluralize }}</span>
-                            </th>
-                        </tr>
-                        {% for p in g.pages %}
-                        <tr class="rx-row" data-page data-name="{{ p.label|lower }}">
-                            <th scope="row"><label><input type="checkbox" data-page-all> {{ p.label }}</label></th>
-                            {% for cell in p.cells %}
-                            <td>{% if cell %}<label class="rx-cell" title="{{ p.label }}: {{ cell.label }}"><input type="checkbox" name="r" value="{{ p.key }}:{{ cell.key }}" data-act="{{ cell.key }}"{% if cell.on %} checked{% endif %}><span class="sr-only">{{ cell.label }}</span></label>{% else %}<span class="rx-na" aria-label="Not used">·</span>{% endif %}</td>
-                            {% endfor %}
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                    {% endfor %}
-                </table>
+    {% if target_full %}<div class="msg msg-info">{{ target.get_full_name|default:target.username }} has Full access, so these rights do not limit them.</div>{% endif %}
+    {% if target and not own_rights %}<div class="msg msg-info">Showing the {{ dept.name }} department rights. Saving gives this user their own rights.</div>{% endif %}
+    {% if not target and dept_not_set %}<div class="msg msg-info">Not set yet: these are the default rights (everything except Master Data). Save to keep them.</div>{% endif %}
+
+    <!-- Accordion: one tile per menu; Tabs: one tab per menu (Cards view shows every card) -->
+    <div class="pm-tiles" data-tiles>
+        {% for card in cards %}
+        <div class="pm-tile" data-tile="{{ forloop.counter0 }}" role="button" tabindex="0" aria-label="Open {{ card.label }}">
+            <div class="pm-tile-top">
+                <label class="pm-switch" title="Switch every page of {{ card.label }} on or off"><input type="checkbox" data-tile-switch{% if card.on %} checked{% endif %}><i></i></label>
+                <span class="pm-pct" data-tile-pct>{{ card.pct }}%</span>
             </div>
-            <p class="rx-empty muted small" hidden>No page matches this search.</p>
+            <div class="pm-tile-main">
+                <span class="pm-tile-ico">{% include 'erp/partials/icon.html' with name=card.icon %}</span>
+                <div><strong>{{ card.label }}</strong><small><b data-tile-on>{{ card.acts_on }}</b>/{{ card.acts_total }} enabled</small></div>
+                <span class="pm-tile-caret">{% include 'erp/partials/icon.html' with name='chevron' %}</span>
+            </div>
+            <span class="pm-tile-bar"><i data-tile-bar style="width: {{ card.pct }}%"></i></span>
         </div>
         {% endfor %}
-        <p class="muted small">View = open the page. Update = save changes on an existing record. Status = quick actions like job status, lead stage, mark paid. Users with Full access can always do everything.</p>
-    </section>
+    </div>
+    <div class="pm-tabs" role="tablist" data-tabs-strip>
+        {% for card in cards %}
+        <button type="button" role="tab" class="pm-tab" data-tab-i="{{ forloop.counter0 }}">{% include 'erp/partials/icon.html' with name=card.icon %} {{ card.label }} <em data-tab-on>{{ card.acts_on }}/{{ card.acts_total }}</em></button>
+        {% endfor %}
+    </div>
+
+    <div class="pm-grid">
+        {% for card in cards %}
+        <section class="pm-card" data-card>
+            <header class="pm-head">
+                <label class="pm-head-name" title="Tick: give every page here. Untick: take all away">
+                    <input type="checkbox" data-card-any>
+                    <span>{{ card.label }}</span>
+                </label>
+                <span class="pm-count"><b data-card-on>{{ card.on }}</b>/{{ card.total }}</span>
+                <label class="pm-selall"><input type="checkbox" data-card-all> Select all</label>
+            </header>
+            <div class="pm-body">
+                {% for g in card.groups %}
+                <div class="pm-group" data-group>
+                    {% if card.groups|length > 1 %}<div class="pm-glabel">{{ g.label }}</div>{% endif %}
+                    {% for p in g.pages %}
+                    <div class="pm-page{% if p.on %} on{% endif %}" data-page data-name="{{ p.label|lower }} {{ g.label|lower }}">
+                        <label class="pm-check"><input type="checkbox" data-page-all{% if p.on %} checked{% endif %}> <span class="pm-name">{{ p.label }}</span></label>
+                        <span class="pm-n" data-page-n></span><span class="pm-go">{% include 'erp/partials/icon.html' with name='chevron' %}</span>
+                        <div class="pm-chips{% if not p.many %} pm-one{% endif %}">
+                            {% if p.many %}<button type="button" class="pm-all" data-all title="Tick or untick every action of {{ p.label }}">All</button>{% endif %}
+                            {% for cell in p.cells %}<label class="pm-chip pm-{{ cell.key }}" title="{{ p.label }}: {{ cell.label }}"><input type="checkbox" name="r" value="{{ p.key }}:{{ cell.key }}" data-act="{{ cell.key }}"{% if cell.on %} checked{% endif %}> {{ cell.label }}</label>{% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+                <p class="pm-empty muted small" hidden>No page matches this search.</p>
+            </div>
+            <div class="pm-detail" data-detail>
+                <div class="pm-dhead"><strong data-dname></strong><label class="pm-selall"><input type="checkbox" data-dall> Select all in this group</label></div>
+                <div class="pm-dslot" data-dslot></div>
+                <p class="muted small pm-dhelp">Tick a page to give it, then pick what they may do on it: View · Create · Update · Delete · Status.</p>
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+    <p class="muted small pm-help">View = open the page. Create = add new. Update = save changes on an existing record. Delete = remove. Status = quick actions like job status, lead stage, mark paid. Users with Full access can always do everything.</p>
+
+    <div class="pm-foot">
+        <span class="pm-selected">Selected Screens: <b data-screens-on>{{ screens_on }}</b><small>/{{ screens_total }}</small></span>
+        <button type="button" class="pm-btn pm-btn-all" data-every="1">Select All</button>
+        <button type="button" class="pm-btn pm-btn-none" data-every="0">Deselect All</button>
+        <span class="pm-foot-gap"></span>
+        {% if target and own_rights %}<button type="submit" name="reset" value="1" class="btn btn-ghost btn-sm">Use department rights</button>{% endif %}
+        <a href="{{ request.get_full_path }}" class="btn btn-ghost">Cancel</a>
+        <button type="submit" class="pm-save">Save permissions</button>
+    </div>
 </form>
 {% endif %}
 {% endblock %}

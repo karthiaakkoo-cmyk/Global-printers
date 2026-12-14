@@ -3,95 +3,58 @@
 
 {% block title %}Customer inward{% endblock %}
 {% block heading %}Customer inward{% endblock %}
-{% block subheading %}Every new job card comes here first: issue / receive the material → approve → Designer{% endblock %}
+{% block subheading %}Material the customer brings (Without material jobs): inward entry → map to the job card → approve → Designer{% endblock %}
 
 {% block content %}
 {% include 'erp/partials/summary_cards.html' %}
 
-{% if waiting_cards %}
-<section class="panel flow-wait">
-    <div class="panel-head"><h2 class="panel-title">Job cards waiting for material</h2></div>
-    <div class="table-wrap">
-        <table class="table">
-            <thead><tr><th>Card no.</th><th>Date</th><th>Customer</th><th>Job</th><th>Processing</th><th class="num">Copies</th><th>Needed by</th><th>Material status</th><th></th></tr></thead>
-            <tbody>
-            {% for c in waiting_cards %}
-                <tr>
-                    <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
-                    <td class="nowrap">{{ c.date|date:"d-M-Y" }}</td>
-                    <td>{{ c.customer.name }}</td>
-                    <td>{{ c.job }}</td>
-                    <td class="nowrap">{{ c.get_processing_type_display }}</td>
-                    <td class="num">{{ c.planned_qty|inr }}</td>
-                    <td class="nowrap">{{ c.needed_by|date:"d-M-Y"|default:"-" }}</td>
-                    <td class="nowrap">
-                        {% if c.stage == 'issue' %}<span class="badge st-active">Material issued · to approve</span>
-                        {% elif c.processing_type == 'with' %}{% if c.req_rows %}<span class="badge st-repair">To issue: {{ c.req_left|floatformat:"-3" }}</span>{% else %}<span class="badge st-none">No requirement yet</span>{% endif %}
-                        {% else %}<span class="badge st-repair">Waiting for customer material</span>{% endif %}
-                    </td>
-                    <td class="nowrap">
-                        {% if can_edit %}
-                        {% if c.stage == 'issue' %}
-                        <form method="post" action="{% url 'erp:card_material_approve' c.pk %}" class="inline-form">
-                            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                            <button type="submit" class="btn btn-accent btn-sm">Approve</button>
-                        </form>
-                        {% elif c.processing_type == 'with' %}
-                        <a href="{% url 'erp:requirement_entry' c.pk %}" class="btn btn-ghost btn-sm">Requirement</a>
-                        {% if c.req_rows %}<a href="{% url 'erp:material_issue_create' %}?cards={{ c.pk }}" class="btn btn-accent btn-sm">Issue material</a>{% endif %}
-                        {% else %}
-                        <a href="{% url 'erp:inward_create' %}?card={{ c.pk }}" class="btn btn-accent btn-sm">+ Inward</a>
-                        {% endif %}
-                        {% endif %}
-                    </td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</section>
-{% endif %}
 
 <section class="panel">
     <div class="panel-head">
         <h2 class="panel-title">Inward entries</h2>
-        {% if can_edit %}<a href="{% url 'erp:inward_create' %}" class="btn btn-accent btn-sm">+ New inward</a>{% endif %}
+        <div class="head-btns">
+            {% if can_edit %}<a href="{% url 'erp:inward_create' %}" class="btn btn-accent btn-sm">+ New entry</a>
+            <a href="{% url 'erp:inward_mapping' %}" class="btn btn-ghost btn-sm">Mapping</a>{% endif %}
+            <a href="{% url 'erp:material_approval' %}" class="btn btn-ghost btn-sm">Unapproved mappings</a>
+            <a href="{% url 'erp:inward_mapped_list' %}" class="btn btn-ghost btn-sm">Approved list</a>
+        </div>
     </div>
     <form method="get" class="filters">
-        <input type="search" name="q" value="{{ f.q }}" placeholder="Search inward no., customer, material, card no..." aria-label="Search">
-        <select name="status" aria-label="Status">
-            <option value="">All statuses</option>
-            {% for code, label in statuses %}<option value="{{ code }}" {% if code == f.status %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Search inward no., party DC, material, card no..." aria-label="Search">
+        <select name="customer" aria-label="Party">
+            <option value="">All parties</option>
+            {% for c in customers %}<option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == f.customer %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select>
+        <select name="state" aria-label="Filter type">
+            <option value="">All</option>
+            {% for code, label in states %}<option value="{{ code }}" {% if code == f.state %}selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
         <button type="submit" class="btn btn-primary btn-sm">Filter</button>
         <a href="{% url 'erp:inward_list' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
     </form>
     <div class="table-wrap">
-        <table class="table">
-            <thead><tr><th>Inward no.</th><th>Date</th><th>Customer</th><th>Material</th><th class="num">Qty</th><th>Job card</th><th>Status</th><th></th></tr></thead>
+        <table class="table in-table">
+            <thead><tr><th class="num">S.No</th><th>Date &amp; time</th><th>Inward no.</th><th>Inward date</th><th>Party</th><th>Created by</th><th>Party DC no.</th><th>Material</th>
+                <th class="num">Qty</th><th class="num">Mapped qty</th><th class="num">Approved qty</th><th class="num">Balance</th><th>Mapped job cards</th><th>Status</th></tr></thead>
             <tbody>
             {% for i in page %}
-                <tr>
+                <tr><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
+                    <td class="nowrap">{{ i.created_at|date:"d-m-Y H:i" }}</td>
                     <td>{% if can_edit %}<a href="{% url 'erp:inward_edit' i.pk %}"><strong>{{ i.inward_no }}</strong></a>{% else %}<strong>{{ i.inward_no }}</strong>{% endif %}</td>
-                    <td class="nowrap">{{ i.date|date:"d-M-Y" }}</td>
+                    <td class="nowrap">{{ i.date|date:"d-m-Y" }}</td>
                     <td>{{ i.customer.name }}</td>
+                    <td>{{ i.received_by.get_full_name|default:i.received_by.username|default:"-" }}</td>
+                    <td>{{ i.dc_no|default:"-" }}</td>
                     <td>{{ i.material }}{% if i.note %}<div class="muted small keep">{{ i.note }}</div>{% endif %}</td>
-                    <td class="num nowrap">{{ i.qty|floatformat:"-3" }} {{ i.unit }}</td>
-                    <td>{% if i.card %}<a href="{% url 'erp:jobcard_detail' i.card_id %}">{{ i.card.card_no }}</a> <span class="muted small">{{ i.card.job }}</span>{% else %}<span class="badge st-none">Not mapped</span>{% endif %}</td>
-                    <td><span class="badge {% if i.status == 'approved' %}st-active{% else %}st-repair{% endif %}">{{ i.get_status_display }}</span></td>
-                    <td class="nowrap">
-                        {% if can_edit %}
-                        <form method="post" action="{% url 'erp:inward_approve' i.pk %}" class="inline-form">
-                            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                            {% if i.status == 'pending' %}
-                                {% if i.card %}<button type="submit" class="btn btn-accent btn-sm">Approve</button>{% else %}<a href="{% url 'erp:inward_edit' i.pk %}" class="btn btn-ghost btn-sm">Map to card</a>{% endif %}
-                            {% else %}<button type="submit" name="action" value="undo" class="btn btn-ghost btn-sm">Undo</button>{% endif %}
-                        </form>
-                        {% endif %}
-                    </td>
+                    <td class="num nowrap"><b>{{ i.qty|floatformat:"-3" }}</b> <span class="muted small">{{ i.unit }}</span></td>
+                    <td class="num"><span class="in-pill in-blue">{{ i.mapped_qty|floatformat:"-3" }}</span></td>
+                    <td class="num"><span class="in-pill in-green">{{ i.approved_qty|floatformat:"-3" }}</span></td>
+                    <td class="num"><span class="in-pill {% if i.balance %}in-orange{% else %}in-grey{% endif %}">{{ i.balance|floatformat:"-3" }}</span></td>
+                    <td>{% for m in i.mappings.all %}<a class="in-chip{% if m.approved_at %} is-ok{% endif %}" href="{% url 'erp:jobcard_detail' m.card_id %}" title="{{ m.qty|floatformat:'-3' }} {{ i.unit }}">{{ m.card.card_no }} <small>{% if m.approved_at %}✓ Approved{% else %}Waiting{% endif %}</small></a>{% empty %}<span class="muted">-</span>{% endfor %}</td>
+                    <td class="nowrap">{% if not i.mapped_qty %}<span class="badge st-none">Not mapped</span>{% elif i.mapped_qty > i.approved_qty %}<span class="badge st-repair">To approve</span>{% elif i.balance %}<span class="badge jc-ap-wait">Part mapped</span>{% else %}<span class="badge st-active">Approved</span>{% endif %}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="8" class="empty">No inward entries{% if f.q or f.status %} for this search{% endif %}.</td></tr>
+                <tr><td colspan="14" class="empty">No inward entries{% if f.q or f.customer or f.state %} for this search{% endif %}.</td></tr>
             {% endfor %}
             </tbody>
         </table>

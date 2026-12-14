@@ -259,22 +259,23 @@ class ScreenTests(TestCase):
         url = reverse('erp:master_create', args=['items'])
         base = {'name': 'Bill book', 'colours': 'single', 'sides': 'single', 'unit': 'book', 'gst_percent': '18',
                 'order': '0'}
-        bad = self.client.post(url, dict(base, price_list_qty=['100', ''], price_list_price=['', '']))
-        self.assertIn('price_list', bad.context['form'].errors)
-        self.client.post(url, dict(base, price_list_qty=['1000', '100', ''], price_list_price=['1000', '450', '']))
+        # The Item form has no Price list now: a price list saved before stays (and is used by job orders)
+        self.assertNotContains(self.client.get(url), 'price_list_qty')
+        self.client.post(url, base)
         item = Product.objects.get(name='Bill book')
+        item.price_list = [[100, '450.00'], [1000, '1000.00']]
+        item.save()
+        self.client.post(reverse('erp:master_edit', args=['items', item.pk]), dict(base, unit='book'))
+        item.refresh_from_db()
         self.assertEqual(item.price_list, [[100, '450.00'], [1000, '1000.00']])
         self.assertEqual([item.price_for(q) for q in (50, 100, 101, 1000, 2000)],
                          [Decimal('450.00'), Decimal('450.00'), Decimal('1000.00'), Decimal('1000.00'), Decimal('2000')])
-        self.assertContains(self.client.get(reverse('erp:master_edit', args=['items', item.pk])), 'value="450.00"')
         # The press's way: first 1000 copies ₹2400, every extra 1000 copies ₹450 (part of 1000 = full 1000)
         press = Product.objects.create(name='Notice', price_list=[[1000, '2400.00']], extra_qty=1000,
                                        extra_price=Decimal('450'))
         self.assertEqual([press.price_for(q) for q in (500, 1000, 1500, 2000, 3000)],
                          [Decimal('2400.00'), Decimal('2400.00'), Decimal('2850.00'), Decimal('2850.00'),
                           Decimal('3300.00')])
-        half = self.client.post(url, dict(base, name='Half', extra_qty='1000', price_list_qty=[''], price_list_price=['']))
-        self.assertEqual(set(half.context['form'].errors), {'extra_price'})
         # A job order left without a price takes it from the price list
         self.client.post(reverse('erp:job_create'), {'date': '2026-12-01', 'customer': self.customer.pk,
                                                      'item': item.pk, 'quantity': 300, 'price': '',
@@ -587,12 +588,12 @@ class CustomerFormTests(TestCase):
         r = self.client.post(reverse('erp:customer_create'), {
             'name': '  Sri   Bakery ', 'customer_type': 'business', 'contact_person': 'Anand', 'phone': '98260 11201',
             'email': 'anand@example.com', 'city': self._erode().pk, 'pincode': '638003', 'gstin': '33abcde1234f1z5',
-            'credit_days': '15', 'credit_limit': '20000', 'is_active': 'on'})
+            'is_active': 'on'})
         self.assertRedirects(r, reverse('erp:customer_list'))
         c = Customer.objects.get(name='Sri Bakery')
         self.assertTrue(c.code.startswith('C-'))
-        self.assertEqual((c.gstin, c.pan, c.credit_days, c.credit_limit),
-                         ('33ABCDE1234F1Z5', 'ABCDE1234F', 15, Decimal('20000')))
+        self.assertEqual((c.gstin, c.pan), ('33ABCDE1234F1Z5', 'ABCDE1234F'))
+        self.assertNotIn('credit_days', page.context['form'].fields)   # Credit box removed from the form
         listing = self.client.get(reverse('erp:customer_list') + '?q=' + c.code)
         self.assertContains(listing, 'Sri Bakery')
         self.assertEqual(c.city.name, 'Erode')
@@ -606,9 +607,9 @@ class CustomerFormTests(TestCase):
 
     def test_bad_values_refused(self):
         r = self.client.post(reverse('erp:customer_create'), {
-            'name': 'Bad Co', 'phone': '123', 'pincode': '12', 'gstin': 'XYZ', 'credit_limit': '-5'})
+            'name': 'Bad Co', 'phone': '123', 'pincode': '12', 'gstin': 'XYZ'})
         errors = r.context['form'].errors
-        for name in ('phone', 'pincode', 'gstin', 'credit_limit'):
+        for name in ('phone', 'pincode', 'gstin'):
             self.assertIn(name, errors)
         r = self.client.post(reverse('erp:customer_create'), {'name': 'anand sweets'})  # same name, other case
         self.assertIn('already in your customer list', r.context['form'].errors['name'][0])

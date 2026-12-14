@@ -30,7 +30,7 @@
         <table class="table sheet">
             <thead>
                 <tr>
-                    <th>#</th>
+                    <th class="num">S.No</th>
                     {% for c in m.columns %}<th{% if c.kind == 'num' or c.kind == 'money' %} class="num"{% endif %}>{{ c.label }}</th>{% endfor %}
                     {% if m.used_by %}<th class="num">Used on</th>{% endif %}
                     <th></th>
@@ -39,7 +39,7 @@
             <tbody>
             {% for r in rows %}
                 <tr class="clickable" data-href="{% url 'erp:master_edit' m.slug r.obj.pk %}">
-                    <td class="muted">{{ page.start_index|add:forloop.counter0|stringformat:"02d" }}</td>
+                    <td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     {% for c, value in r.cells %}
                         {% if forloop.first %}
                         <td><a href="{% url 'erp:master_edit' m.slug r.obj.pk %}"><strong>{{ value }}</strong></a></td>

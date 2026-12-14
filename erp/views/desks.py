@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from ..models import BusinessSettings, JobCard, JobOrder, Machine, UserProfile
+from ..models import BusinessSettings, JobCard, JobOrder, Machine, Operator, UserProfile
 from ..models.outsource import DESIGN_TYPES, MAX_DESIGN_MB
 from .common import _page, staff_required
 
@@ -34,9 +34,14 @@ def _due(cards, today):
     return cards
 
 
-def _by_need(qs):
-    """Nearest Needed by first (cards with no date last), then oldest card."""
-    return sorted(qs, key=lambda c: (c.needed_by is None, c.needed_by or c.date, c.number))
+def _newest(qs):
+    """Newest job card first, same order as the job card list (late cards still carry the Late badge)."""
+    return list(qs.order_by('-number'))
+
+
+def _newest_rows(rows):
+    """One desk table, newest job card on top whatever its status (S.No 1 = latest card)."""
+    return sorted(rows, key=lambda c: -c.number)
 
 
 def _designers():
@@ -64,11 +69,11 @@ def designer_desk(request):
         who = {'designer__isnull': True}
     elif f['designer'].isdigit():
         who = {'designer_id': f['designer']}
-    waiting = _due(_by_need(_search(qs.filter(**who), q)), today)
+    # Like the Job card list: newest card first (JC-0270, JC-0269 ...); jobs to design, then designs done
+    waiting = _due(list(_search(qs.filter(**who), q).order_by('-number')), today)
     done = list(base.filter(design_done_at__date=timezone.localdate()).order_by('-design_done_at'))
-    # One list: jobs to design first (nearest needed-by on top), then designs done (newest first)
-    designed = [] if f['ds'] else list(_search(done_qs.filter(**who), q).order_by('-design_done_at'))
-    rows = {'todo': waiting, 'done': designed}.get(f['show'], waiting + designed)
+    designed = [] if f['ds'] else list(_search(done_qs.filter(**who), q).order_by('-number'))
+    rows = _newest_rows({'todo': waiting, 'done': designed}.get(f['show'], waiting + designed))
     return render(request, 'erp/production/designer_desk.html', {
         'waiting': waiting, 'page': _page(request, rows), 'done': done, 'q': q, 'f': f, 'today': today,
         'late': sum(1 for c in waiting if c.late),
@@ -84,8 +89,8 @@ def printing_desk(request):
     today = BusinessSettings.load().today
     q = request.GET.get('q', '').strip()
     base = JobCard.objects.select_related(*CARD_FIELDS)
-    ready = _due(_by_need(_search(base.filter(stage=JobCard.READY), q)), today)
-    running = _due(_by_need(_search(base.filter(stage=JobCard.PRINTING), q)), today)
+    ready = _due(_newest(_search(base.filter(stage=JobCard.READY), q)), today)
+    running = _due(_newest(_search(base.filter(stage=JobCard.PRINTING), q)), today)
     now = timezone.now()
     for c in running:
         c.secs = c.print_seconds(now)
@@ -98,13 +103,22 @@ def printing_desk(request):
     parts = {'printing': running, 'ready': ready, 'printed': printed}
     if show not in parts:
         show = ''
-    rows = parts[show] if show else running + ready + printed
+    rows = _newest_rows(parts[show] if show else running + ready + printed)
+    # Machine to start on: the printing machines, the ones that suit the job first (Master > Machines:
+    # colours and Prints from), e.g. a Double colour Polymaster job -> AB Dick
+    machines = list(Machine.objects.filter(Q(machine_type__isnull=True) | Q(machine_type__work_kind='printing'))
+                    .exclude(status=Machine.REPAIR))
+    for c in ready:
+        opts = [(m, m.misfit(c.print_colour, c.plate_kind)) for m in machines]
+        c.machine_opts = sorted(opts, key=lambda o: bool(o[1]))
+        c.machine_pick = c.machine_id or next((m.pk for m, why in c.machine_opts if not why), None)
+        c.machine_misfit = c.machine.misfit(c.print_colour, c.plate_kind) if c.machine_id else ''
     return render(request, 'erp/production/printing_desk.html', {
         'page': _page(request, rows), 'show': show,
         'ready': ready, 'running': running, 'done': done, 'q': q, 'today': today,
         'designing': JobCard.objects.filter(stage=JobCard.DESIGNING).count(),
         'good_today': sum(c.good_qty for c in done),
-        'statuses': PRINT_STATUSES,
+        'statuses': PRINT_STATUSES, 'operators': Operator.objects.all(),
         'can_edit': request.erp_permission != UserProfile.VIEW,
     })
 
@@ -142,6 +156,13 @@ def designer_action(request, pk):
         messages.error(request, f'{card.card_no}: {error}')
         return _back(request, 'erp:designer_desk')
     fields = ['updated_at']
+    if 'plates' in request.POST:                # the designer gives how many plates the job needs
+        raw = request.POST.get('plates', '').strip()
+        if raw and not (raw.isdigit() and int(raw) <= 999):
+            messages.error(request, f'{card.card_no}: No. of plates must be a whole number.')
+            return _back(request, 'erp:designer_desk')
+        card.plates = int(raw) if raw else None
+        fields.append('plates')
     if proof:
         card.proof = proof
         fields.append('proof')
@@ -171,7 +192,10 @@ def designer_action(request, pk):
     else:
         messages.success(request, f'{card.card_no}: saved ({card.get_design_status_display()}).')
     card.save(update_fields=list(dict.fromkeys(fields)))
-    if card.design_status in JobCard.DESIGN_OK:
+    if card.design_status in JobCard.DESIGN_OK and card.route_list:     # Cover work order: on to the next department
+        messages.success(request, f'{card.card_no}: design {card.get_design_status_display().lower()}, '
+                                  f'sent to {card.next_desk}.')
+    elif card.design_status in JobCard.DESIGN_OK:
         messages.success(request, f'{card.card_no}: design {card.get_design_status_display().lower()}. '
                                   f'Send it to printing from the Job cards list.')
     return _back(request, 'erp:designer_desk')
@@ -207,6 +231,15 @@ def printing_action(request, pk):
     card = get_object_or_404(JobCard, pk=pk)
     action = request.POST.get('action', '')
     now = timezone.now()
+    if action == 'operator':                 # the operator who runs the job on the machine
+        if card.stage not in (JobCard.READY, JobCard.PRINTING):
+            messages.error(request, f'{card.card_no} is {card.get_stage_display()} now; the operator cannot change.')
+            return _back(request, 'erp:printing_desk')
+        pick = request.POST.get('operator', '')
+        card.operator = Operator.objects.filter(pk=pick).first() if pick.isdigit() else None
+        card.save(update_fields=['operator', 'updated_at'])
+        messages.success(request, f'{card.card_no}: operator {card.operator or "cleared"}.')
+        return _back(request, 'erp:printing_desk')
     if action == 'status':
         to = request.POST.get('to', '')
         running = card.stage == JobCard.PRINTING
@@ -273,7 +306,8 @@ def printing_action(request, pk):
             card.print_by = request.user
         card.save(update_fields=['good_qty', 'waste_qty', 'hours', 'stage', 'status', 'printed_at', 'print_by',
                                  'print_secs', 'print_run_since', 'updated_at'])
-        messages.success(request, f'{card.card_no}: printed, {good} good copies, {card.hours} h on the machine.')
+        messages.success(request, f'{card.card_no}: printed, {good} good copies, {card.hours} h on the machine'
+                                  + (f', sent to {card.next_desk}.' if card.route_list else '.'))
     else:
         messages.error(request, f'{card.card_no} is {card.get_stage_display()} now; that step is not possible.')
     return _back(request, 'erp:printing_desk')
@@ -282,27 +316,57 @@ def printing_action(request, pk):
 # --------------------------------------------------------------------------
 # Cutting: Printed -> Cutting -> Cut ("No cutting" goes straight to Cut, then Binding)
 # --------------------------------------------------------------------------
+# The tabs of the Cutting screen: (waiting stage, running stage, field prefix of the card)
+CUT_TABS = {'before': (JobCard.PRECUT, JobCard.PRECUTTING, 'pre_cut_'),
+            'after': (JobCard.PRINTED, JobCard.CUTTING, 'cut_'),
+            'die': (JobCard.DIECUT, JobCard.DIECUTTING, 'die_cut_')}
+
+
+def _cut_view(cards, prefix, wait_stage, run_stage):
+    """Give each row the same names on both tabs (c.x_note, c.x_by ...) so one template shows them."""
+    for c in cards:
+        c.x_state = 'waiting' if c.stage == wait_stage else 'running' if c.stage == run_stage else 'done'
+        for name in ('note', 'by', 'started_at', 'at', 'qty'):
+            setattr(c, f'x_{name}', getattr(c, f'{prefix}{name}'))
+    return cards
+
+
 @staff_required
 def cutting_desk(request):
-    """One list: on the cutter first, then waiting for cutting, then cut ones (newest first)."""
+    """Three tabs: Before printing (sheets cut to size, then to the Printing screen), After printing
+    (printed jobs, then to Binding) and Die cutting (Cover: printed jobs die cut, then to Binding). Each: on the cutter first, then waiting, then cut ones (newest first)."""
     today = BusinessSettings.load().today
     q = request.GET.get('q', '').strip()
-    base = JobCard.objects.select_related(*CARD_FIELDS)
-    waiting = _due(_by_need(_search(base.filter(stage=JobCard.PRINTED), q)), today)
-    running = _due(_by_need(_search(base.filter(stage=JobCard.CUTTING), q)), today)
-    done = list(base.filter(cut_at__date=timezone.localdate()).order_by('-cut_at'))
+    tab = request.GET.get('tab', '')
+    if tab not in CUT_TABS:
+        tab = 'after'
+    wait_stage, run_stage, prefix = CUT_TABS[tab]
+    base = JobCard.objects.select_related(*CARD_FIELDS, 'pre_cut_by', 'die_cut_by', 'cover_size', 'cover_paper', 'cut_size')
+    waiting = _due(_newest(_search(base.filter(stage=wait_stage), q)), today)
+    running = _due(_newest(_search(base.filter(stage=run_stage), q)), today)
+    done = list(base.filter(**{f'{prefix}at__date': timezone.localdate()}).order_by(f'-{prefix}at'))
     show = request.GET.get('show', '')
-    cut = list(_search(base.filter(cut_at__isnull=False).exclude(stage__in=[JobCard.PRINTED, JobCard.CUTTING]), q)
-               .order_by('-cut_at'))
+    cut = list(_search(base.filter(**{f'{prefix}at__isnull': False}).exclude(stage__in=[wait_stage, run_stage]), q)
+               .order_by(f'-{prefix}at'))
     parts = {'cutting': running, 'waiting': waiting, 'cut': cut}
     if show not in parts:
         show = ''
-    rows = parts[show] if show else running + waiting + cut
+    rows = _cut_view(_newest_rows(parts[show] if show else running + waiting + cut), prefix, wait_stage, run_stage)
+    tab_counts = {t: JobCard.objects.filter(stage__in=s[:2]).count() for t, s in CUT_TABS.items()}
+    if tab == 'before':
+        coming = JobCard.objects.filter(stage=JobCard.DESIGNED, cut_before=True).count()
+        wait_statuses = PRECUT_WAIT_STATUSES
+    elif tab == 'die':
+        coming = JobCard.objects.filter(stage__in=[JobCard.READY, JobCard.PRINTING], die_cut=True).count()
+        wait_statuses = DIECUT_WAIT_STATUSES
+    else:
+        coming = JobCard.objects.filter(stage__in=[JobCard.READY, JobCard.PRINTING]).count()
+        wait_statuses = CUT_WAIT_STATUSES
     return render(request, 'erp/production/cutting_desk.html', {
-        'page': _page(request, rows), 'show': show,
+        'page': _page(request, rows), 'show': show, 'tab': tab, 'tab_counts': tab_counts,
         'waiting': waiting, 'running': running, 'done': done, 'q': q, 'today': today,
-        'printing': JobCard.objects.filter(stage__in=[JobCard.READY, JobCard.PRINTING]).count(),
-        'wait_statuses': CUT_WAIT_STATUSES, 'statuses': CUT_STATUSES,
+        'printing': coming,
+        'wait_statuses': wait_statuses, 'statuses': CUT_STATUSES,
         'can_edit': request.erp_permission != UserProfile.VIEW,
     })
 
@@ -311,8 +375,63 @@ def cutting_desk(request):
 CUT_WAIT_STATUSES = [('waiting', 'Waiting'), ('running', 'Running ▶'), ('skip', 'No cutting →'),
                      ('printing', '← Send back to printing')]
 CUT_STATUSES = [('running', 'Running'), ('on_hold', 'On hold'), ('cut', 'Cut ✓'), ('waiting', '← Back to waiting')]
+PRECUT_WAIT_STATUSES = [('waiting', 'Waiting'), ('running', 'Running ▶'), ('skip', 'No cutting → printing')]
+DIECUT_WAIT_STATUSES = [('waiting', 'Waiting'), ('running', 'Running ▶'), ('skip', 'No die cutting → binding')]
 CUT_STATUS_ACTIONS = {('printed', 'running'): 'start', ('printed', 'skip'): 'skip', ('printed', 'printing'): 'reprint',
-                      ('cutting', 'cut'): 'done', ('cutting', 'waiting'): 'back'}
+                      ('cutting', 'cut'): 'done', ('cutting', 'waiting'): 'back',
+                      ('precut', 'running'): 'start', ('precut', 'skip'): 'skip',
+                      ('precutting', 'cut'): 'done', ('precutting', 'waiting'): 'back',
+                      ('diecut', 'running'): 'start', ('diecut', 'skip'): 'skip',
+                      ('diecutting', 'cut'): 'done', ('diecutting', 'waiting'): 'back'}
+
+
+# Before printing and Die cutting tabs: (waiting stage, running stage, field prefix, next stage, where it goes)
+SIDE_CUTS = {JobCard.PRECUT: (JobCard.PRECUT, JobCard.PRECUTTING, 'pre_cut_', JobCard.READY, 'printing', 'cutting'),
+             JobCard.PRECUTTING: (JobCard.PRECUT, JobCard.PRECUTTING, 'pre_cut_', JobCard.READY, 'printing', 'cutting'),
+             JobCard.DIECUT: (JobCard.DIECUT, JobCard.DIECUTTING, 'die_cut_', JobCard.CUT, 'binding', 'die cutting'),
+             JobCard.DIECUTTING: (JobCard.DIECUT, JobCard.DIECUTTING, 'die_cut_', JobCard.CUT, 'binding', 'die cutting')}
+
+
+def _side_cut_action(request, card, action, note, now):
+    """Before printing tab (Precut -> Precutting -> Ready to print) and Die cutting tab (Diecut -> Diecutting ->
+    Cut, i.e. Binding): start / skip (straight on) / back (to waiting) / done."""
+    wait, run, prefix, nxt, goes, work = SIDE_CUTS[card.stage]
+    f = lambda name: prefix + name                       # noqa: E731  e.g. pre_cut_note / die_cut_note
+    if action == 'start' and card.stage == wait:
+        card.stage = run
+        setattr(card, f('note'), note)
+        setattr(card, f('by'), request.user)
+        setattr(card, f('started_at'), now)
+        card.save(update_fields=['stage', f('note'), f('by'), f('started_at'), 'updated_at'])
+        messages.success(request, f'{card.card_no}: {work} started.')
+    elif action == 'skip' and card.stage == wait:
+        card.stage = nxt
+        card.save(update_fields=['stage', 'updated_at'])
+        goes = card.next_desk if card.route_list else goes      # Cover work order: its next department
+        messages.success(request, f'{card.card_no}: no {work} needed, sent to {goes}.')
+    elif action == 'back' and card.stage == run:
+        card.stage, card.cut_on_hold, card.hold_reason = wait, False, ''
+        card.save(update_fields=['stage', 'cut_on_hold', 'hold_reason', 'updated_at'])
+        messages.success(request, f'{card.card_no}: moved back to waiting for {work}.')
+    elif action == 'done' and card.stage == run:
+        try:
+            qty = _number(request.POST.get('cut_qty'))
+        except ValidationError as e:
+            messages.error(request, f'{card.card_no}: {e.messages[0]}')
+            return
+        card.stage, card.cut_on_hold, card.hold_reason = nxt, False, ''
+        setattr(card, f('at'), now)
+        setattr(card, f('qty'), qty or None)
+        if note:
+            setattr(card, f('note'), note)
+        if not getattr(card, f('by') + '_id'):
+            setattr(card, f('by'), request.user)
+        card.save(update_fields=['stage', f('at'), f('qty'), f('note'), f('by'), 'cut_on_hold', 'hold_reason',
+                                 'updated_at'])
+        goes = card.next_desk if card.route_list else goes      # Cover work order: its next department
+        messages.success(request, f'{card.card_no}: {work} done, sent to {goes}.')
+    else:
+        messages.error(request, f'{card.card_no} is {card.get_stage_display()} now; that step is not possible.')
 
 
 @staff_required
@@ -330,24 +449,29 @@ def cutting_action(request, pk):
     if action == 'status':
         to = request.POST.get('to', '')
         action = CUT_STATUS_ACTIONS.get((card.stage, to), '')
-        if card.stage == JobCard.CUTTING and to == 'on_hold':
+        on_cutter = card.stage in (JobCard.CUTTING, JobCard.PRECUTTING, JobCard.DIECUTTING)
+        if on_cutter and to == 'on_hold':
             reason = ' '.join(request.POST.get('hold_reason', '').split())[:200]
             if not reason:
                 messages.error(request, f'{card.card_no}: type the remarks (why on hold) to put it on hold.')
                 return _back(request, 'erp:cutting_desk')
             card.cut_on_hold, card.hold_reason = True, reason
+            note_field = {JobCard.PRECUTTING: 'pre_cut_note', JobCard.DIECUTTING: 'die_cut_note'}.get(card.stage, 'cut_note')
             if note:
-                card.cut_note = note
-            card.save(update_fields=['cut_on_hold', 'hold_reason', 'cut_note', 'updated_at'])
+                setattr(card, note_field, note)
+            card.save(update_fields=['cut_on_hold', 'hold_reason', note_field, 'updated_at'])
             messages.success(request, f'{card.card_no}: cutting on hold ({reason}).')
             return _back(request, 'erp:cutting_desk')
-        if card.stage == JobCard.CUTTING and to == 'running' and card.cut_on_hold:
+        if on_cutter and to == 'running' and card.cut_on_hold:
             card.cut_on_hold, card.hold_reason = False, ''
             card.save(update_fields=['cut_on_hold', 'hold_reason', 'updated_at'])
             messages.success(request, f'{card.card_no}: cutting running again.')
             return _back(request, 'erp:cutting_desk')
         if not action:
             return _back(request, 'erp:cutting_desk')   # same status picked again: nothing to do
+    if card.stage in SIDE_CUTS:
+        _side_cut_action(request, card, action, note, now)
+        return _back(request, 'erp:cutting_desk')
     if action == 'start' and card.stage == JobCard.PRINTED:
         card.stage, card.cut_note, card.no_cutting = JobCard.CUTTING, note, False
         card.cut_by, card.cut_started_at = request.user, now
@@ -356,7 +480,7 @@ def cutting_action(request, pk):
     elif action == 'skip' and card.stage == JobCard.PRINTED:
         card.stage, card.no_cutting, card.cut_by, card.cut_at = JobCard.CUT, True, request.user, now
         card.save(update_fields=['stage', 'no_cutting', 'cut_by', 'cut_at', 'updated_at'])
-        messages.success(request, f'{card.card_no}: no cutting needed, sent to binding.')
+        messages.success(request, f'{card.card_no}: no cutting needed, sent to {card.next_desk if card.route_list else "binding"}.')
     elif action == 'back' and card.stage == JobCard.CUTTING:
         card.stage, card.cut_on_hold, card.hold_reason = JobCard.PRINTED, False, ''
         card.save(update_fields=['stage', 'cut_on_hold', 'hold_reason', 'updated_at'])
@@ -381,7 +505,7 @@ def cutting_action(request, pk):
             card.cut_by = request.user
         card.save(update_fields=['stage', 'cut_at', 'cut_qty', 'cut_note', 'cut_by', 'cut_on_hold', 'hold_reason',
                                  'updated_at'])
-        messages.success(request, f'{card.card_no}: cutting done, sent to binding.')
+        messages.success(request, f'{card.card_no}: cutting done, sent to {card.next_desk if card.route_list else "binding"}.')
     else:
         messages.error(request, f'{card.card_no} is {card.get_stage_display()} now; that step is not possible.')
     return _back(request, 'erp:cutting_desk')
@@ -398,11 +522,11 @@ def binding_desk(request):
     today = BusinessSettings.load().today
     q = request.GET.get('q', '').strip()
     base = JobCard.objects.select_related(*CARD_FIELDS)
-    waiting = _due(_by_need(_search(base.filter(stage=JobCard.CUT), q)), today)
+    waiting = _due(_newest(_search(base.filter(stage=JobCard.CUT), q)), today)
     for c in waiting:
         guess = NUMBERING_TO_WORK.get(c.numbering, '')
         c.work_guess = c.binding_works or ([guess] if guess else [])
-    running = _due(_by_need(_search(base.filter(stage=JobCard.BINDING), q)), today)
+    running = _due(_newest(_search(base.filter(stage=JobCard.BINDING), q)), today)
     done = list(base.filter(bound_at__date=timezone.localdate()).order_by('-bound_at'))
     # One list: in binding first, then waiting for binding, then finished ones (newest first)
     show = request.GET.get('show', '')
@@ -411,11 +535,12 @@ def binding_desk(request):
     parts = {'binding': running, 'waiting': waiting, 'finished': finished}
     if show not in parts:
         show = ''
-    rows = parts[show] if show else running + waiting + finished
+    rows = _newest_rows(parts[show] if show else running + waiting + finished)
     return render(request, 'erp/production/binding_desk.html', {
         'page': _page(request, rows), 'show': show,
         'waiting': waiting, 'running': running, 'done': done, 'q': q, 'today': today,
-        'cutting': JobCard.objects.filter(stage__in=[JobCard.PRINTED, JobCard.CUTTING]).count(),
+        'cutting': JobCard.objects.filter(stage__in=[JobCard.PRINTED, JobCard.CUTTING, JobCard.DIECUT,
+                                                     JobCard.DIECUTTING]).count(),
         'works': [w for w in JobCard.BINDING_WORKS if w[0] != JobCard.NO_BINDING],
         'work_statuses': JobCard.WORK_STATUSES,
         'can_edit': request.erp_permission != UserProfile.VIEW,
@@ -438,6 +563,9 @@ def binding_action(request, pk):
         valid = dict(JobCard.BINDING_WORKS)
         works = [w for w in dict.fromkeys(request.POST.getlist('binding_works')) if w in valid and w != JobCard.NO_BINDING]
         works = works or card.binding_works          # nothing picked here: the work given on the job card
+        if not works and card.route_list and card.product_type_id and card.product_type.jc_cover_form:
+            # Cover work order: Making = cover making
+            works = ['cover']
         if not works:
             messages.error(request, f'{card.card_no}: choose the binding work first.')
             return _back(request, 'erp:binding_desk')
@@ -554,14 +682,84 @@ def _save_ticks(request, card, note, now):
 # --------------------------------------------------------------------------
 # Packing: Finished -> Packing -> Packed ("No packing" goes straight to Packed, then Delivery)
 # --------------------------------------------------------------------------
+# --------------------------------------------------------------------------
+# Cover making: work order step "Cover making" (Make -> Making -> next department / Packing)
+# --------------------------------------------------------------------------
+
+@staff_required
+def making_desk(request):
+    """Cover making screen: covers making now first, then waiting, then made ones (newest first)."""
+    today = BusinessSettings.load().today
+    q = request.GET.get('q', '').strip()
+    base = JobCard.objects.select_related(*CARD_FIELDS, 'make_by', 'cover_size', 'cover_paper')
+    waiting = _due(_newest(_search(base.filter(stage=JobCard.MAKE), q)), today)
+    running = _due(_newest(_search(base.filter(stage=JobCard.MAKING), q)), today)
+    done = list(base.filter(make_at__date=timezone.localdate()).order_by('-make_at'))
+    made = list(_search(base.filter(make_at__isnull=False).exclude(stage__in=[JobCard.MAKE, JobCard.MAKING]), q)
+                .order_by('-make_at'))
+    show = request.GET.get('show', '')
+    parts = {'making': running, 'waiting': waiting, 'made': made}
+    if show not in parts:
+        show = ''
+    for c in waiting:
+        c.x_state = 'waiting'
+    for c in running:
+        c.x_state = 'running'
+    for c in made:
+        c.x_state = 'done'
+    rows = _newest_rows(parts[show] if show else running + waiting + made)
+    coming = JobCard.objects.exclude(route='').filter(route__contains='making').exclude(
+        stage__in=[JobCard.MAKE, JobCard.MAKING, JobCard.INWARD, JobCard.ISSUE, *JobCard.ROUTE_END]).count()
+    return render(request, 'erp/production/making_desk.html', {
+        'page': _page(request, rows), 'show': show, 'q': q, 'today': today,
+        'waiting': waiting, 'running': running, 'done': done, 'coming': coming,
+        'can_edit': request.erp_permission != UserProfile.VIEW,
+    })
+
+
+@staff_required
+def making_action(request, pk):
+    """POST action=start (Make -> Making) / back (Making -> Make) / done (Making -> next department or Packing)."""
+    if request.method != 'POST':
+        return redirect('erp:making_desk')
+    card = get_object_or_404(JobCard, pk=pk)
+    action = request.POST.get('action', '')
+    now = timezone.now()
+    note = request.POST.get('make_note', '').strip()[:200]
+    if action == 'start' and card.stage == JobCard.MAKE:
+        card.stage, card.make_by, card.make_started_at = JobCard.MAKING, request.user, now
+        if note:
+            card.make_note = note
+        card.save(update_fields=['stage', 'make_by', 'make_started_at', 'make_note', 'updated_at'])
+        messages.success(request, f'{card.card_no}: cover making started.')
+    elif action == 'back' and card.stage == JobCard.MAKING:
+        card.stage = JobCard.MAKE
+        card.save(update_fields=['stage', 'updated_at'])
+        messages.success(request, f'{card.card_no}: moved back to waiting for cover making.')
+    elif action == 'done' and card.stage == JobCard.MAKING:
+        try:
+            qty = _number(request.POST.get('make_qty'))
+        except ValidationError as e:
+            messages.error(request, f'{card.card_no}: {e.messages[0]}')
+            return _back(request, 'erp:making_desk')
+        card.stage, card.make_at, card.make_qty = JobCard.FINISHED, now, qty or None
+        if note:
+            card.make_note = note
+        card.save(update_fields=['stage', 'make_at', 'make_qty', 'make_note', 'updated_at'])
+        messages.success(request, f'{card.card_no}: covers made, sent to {card.next_desk}.')
+    else:
+        messages.error(request, f'{card.card_no} is {card.get_stage_display()} now; that step is not possible.')
+    return _back(request, 'erp:making_desk')
+
+
 @staff_required
 def packing_desk(request):
     """One list: being packed first, then waiting for packing, then packed ones (newest first)."""
     today = BusinessSettings.load().today
     q = request.GET.get('q', '').strip()
     base = JobCard.objects.select_related(*CARD_FIELDS)
-    waiting = _due(_by_need(_search(base.filter(stage=JobCard.FINISHED), q)), today)
-    running = _due(_by_need(_search(base.filter(stage=JobCard.PACKING), q)), today)
+    waiting = _due(_newest(_search(base.filter(stage=JobCard.FINISHED), q)), today)
+    running = _due(_newest(_search(base.filter(stage=JobCard.PACKING), q)), today)
     for c in waiting + running:
         c.qty_guess = c.bound_qty or c.cut_qty or c.good_qty
     done = list(base.filter(packed_at__date=timezone.localdate()).order_by('-packed_at'))
@@ -571,7 +769,7 @@ def packing_desk(request):
     parts = {'packing': running, 'waiting': waiting, 'packed': packed}
     if show not in parts:
         show = ''
-    rows = parts[show] if show else running + waiting + packed
+    rows = _newest_rows(parts[show] if show else running + waiting + packed)
     return render(request, 'erp/production/packing_desk.html', {
         'page': _page(request, rows), 'show': show,
         'waiting': waiting, 'running': running, 'done': done, 'q': q, 'today': today,
@@ -647,11 +845,11 @@ def delivery_desk(request):
     q = request.GET.get('q', '').strip()
     show = request.GET.get('show', '')
     base = JobCard.objects.select_related(*CARD_FIELDS)
-    waiting = _due(_by_need(_search(base.filter(stage=JobCard.PACKED), q)), today)
+    waiting = _due(_newest(_search(base.filter(stage=JobCard.PACKED), q)), today)
     for c in waiting:
         c.qty_guess = c.bound_qty or c.good_qty or c.planned_qty
     delivered = list(_search(base.filter(stage=JobCard.DELIVERED).exclude(dc_no=''), q).order_by('-delivered_at', '-dc_number'))
-    rows = (waiting if show != 'delivered' else []) + (delivered if show != 'pending' else [])
+    rows = _newest_rows((waiting if show != 'delivered' else []) + (delivered if show != 'pending' else []))
     done_today = base.filter(delivered_at__date=timezone.localdate())
     return render(request, 'erp/production/delivery_desk.html', {
         'page': _page(request, rows), 'waiting': waiting, 'done_count': done_today.count(),

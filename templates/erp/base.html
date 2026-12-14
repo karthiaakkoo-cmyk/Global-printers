@@ -95,7 +95,12 @@
                 {% if header_rights.m_outsource_types != 'none' %}<a href="{% url 'erp:master_list' 'outsource-types' %}">{% include 'erp/partials/icon.html' with name='arrow' %} Outsource work types</a>{% endif %}
                 {% if header_rights.m_items != 'none' %}<a href="{% url 'erp:master_list' 'items' %}">{% include 'erp/partials/icon.html' with name='box' %} Items</a>{% endif %}
                 {% if header_rights.m_product_types != 'none' %}<a href="{% url 'erp:master_list' 'product-types' %}">{% include 'erp/partials/icon.html' with name='list' %} Product types</a>{% endif %}
+                {% if header_rights.jc_layout != 'none' %}<a href="{% url 'erp:jc_layout' %}">{% include 'erp/partials/icon.html' with name='file' %} Job card layout</a>{% endif %}
                 {% if header_rights.m_paper_types != 'none' %}<a href="{% url 'erp:master_list' 'paper-types' %}">{% include 'erp/partials/icon.html' with name='file' %} Paper types</a>{% endif %}
+                {% if header_rights.m_cover_sizes != 'none' %}<a href="{% url 'erp:master_list' 'cover-sizes' %}">{% include 'erp/partials/icon.html' with name='box' %} Cover sizes</a>{% endif %}
+                {% if header_rights.m_cover_papers != 'none' %}<a href="{% url 'erp:master_list' 'cover-papers' %}">{% include 'erp/partials/icon.html' with name='file' %} Cover papers</a>{% endif %}
+                {% if header_rights.m_cover_routes != 'none' %}<a href="{% url 'erp:master_list' 'cover-routes' %}">{% include 'erp/partials/icon.html' with name='list' %} Work order routes</a>{% endif %}
+                {% if header_rights.m_cut_sizes != 'none' %}<a href="{% url 'erp:master_list' 'cut-sizes' %}">{% include 'erp/partials/icon.html' with name='list' %} Cutting sizes</a>{% endif %}
                 {% if header_rights.m_stock_items != 'none' %}<a href="{% url 'erp:master_list' 'stock-items' %}">{% include 'erp/partials/icon.html' with name='box' %} Consumables</a>{% endif %}
                 {% if header_rights.m_stock_places != 'none' %}<a href="{% url 'erp:master_list' 'stock-places' %}">{% include 'erp/partials/icon.html' with name='box' %} Stock places</a>{% endif %}
                 {% if header_rights.m_suppliers != 'none' %}<a href="{% url 'erp:master_list' 'suppliers' %}">{% include 'erp/partials/icon.html' with name='cart' %} Vendors</a>{% endif %}
@@ -110,7 +115,7 @@
 
 
         {% if header_rights.production != 'none' or header_rights.job_orders != 'none' %}
-        <div class="pill-group dropdown {% if 'jobcard' in current or current == 'machine_board' or 'inward' in current or current == 'issue_desk' or current == 'bill_desk' or 'requirement' in current or current == 'material_issue_create' or 'outsource' in current or 'job_' in current or current == 'costing' or current == 'print_desk' %}active{% endif %}">
+        <div class="pill-group dropdown {% if 'jobcard' in current or current == 'machine_board' or 'cover_stock' in current or 'outsource' in current or 'job_' in current or current == 'costing' or current == 'print_desk' %}active{% endif %}">
             <a class="pill" data-pill-menu href="{% if header_rights.production != 'none' %}{% url 'erp:jobcard_list' %}{% else %}{% url 'erp:job_list' %}{% endif %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='gear' %}</span>Job Card</a>
             <button type="button" class="pill-caret" data-dropdown aria-expanded="false" aria-label="More: Job Card">{% include 'erp/partials/icon.html' with name='chevron' %}</button>
             <div class="dd-menu" hidden>
@@ -122,12 +127,8 @@
                 {% if header_rights.production != 'none' %}<span class="dd-label">Production</span>
                 <a href="{% url 'erp:jobcard_list' %}">{% include 'erp/partials/icon.html' with name='file' %} Job cards</a>
                 <a href="{% url 'erp:machine_board' %}">{% include 'erp/partials/icon.html' with name='printer' %} Machine Board</a>
+                {% if header_rights.cover_stock != 'none' %}<a href="{% url 'erp:cover_stock' %}">{% include 'erp/partials/icon.html' with name='box' %} Cover stock</a>{% endif %}
                 {% if header_rights.outsource != 'none' %}<a href="{% url 'erp:outsource_list' %}">{% include 'erp/partials/icon.html' with name='arrow' %} Outsource work</a>{% endif %}{% endif %}
-                {% if header_rights.inward != 'none' or header_rights.requirements != 'none' or header_rights.issue_desk != 'none' or header_rights.bill_desk != 'none' %}<span class="dd-label">Job flow</span>{% endif %}
-                {% if header_rights.inward != 'none' %}<a href="{% url 'erp:inward_list' %}">{% include 'erp/partials/icon.html' with name='box' %} Customer inward{% if dept_counts.inward %} <em class="pill-count">{{ dept_counts.inward }}</em>{% endif %}</a>{% endif %}
-                {% if header_rights.requirements != 'none' %}<a href="{% url 'erp:requirement_list' %}">{% include 'erp/partials/icon.html' with name='calc' %} Material requirement</a>{% endif %}
-                {% if header_rights.issue_desk != 'none' %}<a href="{% url 'erp:issue_desk' %}">{% include 'erp/partials/icon.html' with name='list' %} Material issue{% if dept_counts.issue %} <em class="pill-count">{{ dept_counts.issue }}</em>{% endif %}</a>{% endif %}
-                {% if header_rights.bill_desk != 'none' %}<a href="{% url 'erp:bill_desk' %}">{% include 'erp/partials/icon.html' with name='file' %} To bill{% if dept_counts.bill %} <em class="pill-count">{{ dept_counts.bill }}</em>{% endif %}</a>{% endif %}
             </div>
         </div>
         {% endif %}
@@ -137,22 +138,9 @@
         {% if header_rights.printing_desk != 'none' %}<div class="pill-group pill-dept {% if current == 'printing_desk' %}active{% endif %}"><a class="pill" href="{% url 'erp:printing_desk' %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span>Printing<em class="pill-count">{{ dept_counts.printing }}</em></a></div>{% endif %}
         {% if header_rights.cutting_desk != 'none' %}<div class="pill-group pill-dept {% if current == 'cutting_desk' %}active{% endif %}"><a class="pill" href="{% url 'erp:cutting_desk' %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='list' %}</span>Cutting<em class="pill-count">{{ dept_counts.cutting }}</em></a></div>{% endif %}
         {% if header_rights.binding_desk != 'none' %}<div class="pill-group pill-dept {% if current == 'binding_desk' %}active{% endif %}"><a class="pill" href="{% url 'erp:binding_desk' %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='box' %}</span>Binding<em class="pill-count">{{ dept_counts.binding }}</em></a></div>{% endif %}
+        {% if header_rights.making_desk != 'none' %}<div class="pill-group pill-dept {% if current == 'making_desk' %}active{% endif %}"><a class="pill" href="{% url 'erp:making_desk' %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='box' %}</span>Cover making<em class="pill-count">{{ dept_counts.making }}</em></a></div>{% endif %}
         {% if header_rights.packing_desk != 'none' %}<div class="pill-group pill-dept {% if current == 'packing_desk' %}active{% endif %}"><a class="pill" href="{% url 'erp:packing_desk' %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='box' %}</span>Packing<em class="pill-count">{{ dept_counts.packing }}</em></a></div>{% endif %}
         {% if header_rights.delivery_desk != 'none' %}<div class="pill-group pill-dept {% if current == 'delivery_desk' %}active{% endif %}"><a class="pill" href="{% url 'erp:delivery_desk' %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='arrow' %}</span>Delivery<em class="pill-count">{{ dept_counts.delivery }}</em></a></div>{% endif %}
-
-        {% if header_rights.stock != 'none' %}
-        <div class="pill-group dropdown {% if current == 'stock_reorder' or 'stock_movement' in current or 'consumption' in current or current == 'stock_ledger' %}active{% endif %}">
-            <a class="pill" data-pill-menu href="{% url 'erp:stock_movement_list' %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='box' %}</span>Stock</a>
-            <button type="button" class="pill-caret" data-dropdown aria-expanded="false" aria-label="More: Stock">{% include 'erp/partials/icon.html' with name='chevron' %}</button>
-            <div class="dd-menu" hidden>
-                <a href="{% url 'erp:stock_movement_list' %}">{% include 'erp/partials/icon.html' with name='file' %} Inward &amp; Issue</a>
-                {% if header_rights.consumption != 'none' %}<a href="{% url 'erp:consumption_list' %}">{% include 'erp/partials/icon.html' with name='gear' %} Consuming entry</a>{% endif %}
-                {% if header_rights.stock_ledger != 'none' %}<a href="{% url 'erp:stock_ledger' %}">{% include 'erp/partials/icon.html' with name='list' %} Stock ledger</a>{% endif %}
-                <a href="{% url 'erp:stock_reorder' %}">{% include 'erp/partials/icon.html' with name='alert' %} Stock &amp; Reorder</a>
-                <a href="{% url 'erp:stock_dashboard' %}">{% include 'erp/partials/icon.html' with name='trend' %} Stock dashboard</a>
-            </div>
-        </div>
-        {% endif %}
 
         {% if header_rights.leads != 'none' %}
         <div class="pill-group dropdown {% if current == 'lead_list' or current == 'lead_create' or current == 'lead_edit' or current == 'lead_source_board' %}active{% endif %}">
@@ -167,16 +155,50 @@
         </div>
         {% endif %}
 
-        {% if header_rights.purchase != 'none' %}
-        <div class="pill-group dropdown {% if current == 'purchase_list' or current == 'purchase_create' or current == 'purchase_edit' or current == 'supplier_ledger' or current|slice:':3' == 'po_' %}active{% endif %}">
-            <a class="pill" data-pill-menu href="{% url 'erp:purchase_list' %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='cart' %}</span>Purchases</a>
-            <button type="button" class="pill-caret" data-dropdown aria-expanded="false" aria-label="More: Purchases">{% include 'erp/partials/icon.html' with name='chevron' %}</button>
-            <div class="dd-menu" hidden>
-                {% if header_rights.purchase_orders != 'none' %}<a href="{% url 'erp:po_list' %}">{% include 'erp/partials/icon.html' with name='orders' %} Purchase orders</a>{% endif %}
-                <a href="{% url 'erp:purchase_list' %}">{% include 'erp/partials/icon.html' with name='file' %} Purchase entry (bills)</a>
-                <a href="{% url 'erp:purchase_list' %}?status=pay_now">{% include 'erp/partials/icon.html' with name='clock' %} Pay now</a>
-                <a href="{% url 'erp:supplier_ledger' %}">{% include 'erp/partials/icon.html' with name='wallet' %} Supplier Ledger</a>
-                <a href="{% url 'erp:purchase_dashboard' %}">{% include 'erp/partials/icon.html' with name='dashboard' %} Purchase dashboard</a>
+        {% if header_rights.purchase != 'none' or header_rights.stock != 'none' or header_rights.inward != 'none' or header_rights.requirements != 'none' or header_rights.issue_desk != 'none' or header_rights.material_approval != 'none' or header_rights.bill_desk != 'none' %}
+        <div class="pill-group dropdown {% if current == 'stock_reorder' or 'stock_movement' in current or 'consumption' in current or current == 'stock_ledger' or current == 'purchase_list' or current == 'purchase_create' or current == 'purchase_edit' or current == 'supplier_ledger' or current|slice:':3' == 'po_' or 'inward' in current or current == 'issue_desk' or current == 'material_waiting' or current == 'material_approval' or current == 'inward_mapping' or current == 'inward_mapped_list' or current == 'material_issues' or current == 'bill_desk' or 'requirement' in current or current == 'material_issue_create' %}active{% endif %}">
+            <a class="pill" data-pill-menu href="{% if header_rights.purchase != 'none' %}{% url 'erp:purchase_list' %}{% elif header_rights.stock != 'none' %}{% url 'erp:stock_movement_list' %}{% else %}{% url 'erp:material_waiting' %}{% endif %}"><span class="pill-ico">{% include 'erp/partials/icon.html' with name='cart' %}</span>Consumable</a>
+            <button type="button" class="pill-caret" data-dropdown aria-expanded="false" aria-label="More: Consumable">{% include 'erp/partials/icon.html' with name='chevron' %}</button>
+            <div class="dd-menu dd-has-sub" hidden>
+                {% if header_rights.purchase != 'none' %}
+                <div class="dd-sub">
+                    <button type="button" class="dd-sub-btn" aria-expanded="false">{% include 'erp/partials/icon.html' with name='cart' %} Purchase<span class="dd-sub-arrow">{% include 'erp/partials/icon.html' with name='chevron' %}</span></button>
+                    <div class="dd-submenu">
+                        {% if header_rights.purchase_orders != 'none' %}<a href="{% url 'erp:po_list' %}">{% include 'erp/partials/icon.html' with name='orders' %} Purchase orders</a>{% endif %}
+                        <a href="{% url 'erp:purchase_list' %}">{% include 'erp/partials/icon.html' with name='file' %} Purchase entry (bills)</a>
+                        <a href="{% url 'erp:purchase_list' %}?status=pay_now">{% include 'erp/partials/icon.html' with name='clock' %} Pay now</a>
+                        <a href="{% url 'erp:supplier_ledger' %}">{% include 'erp/partials/icon.html' with name='wallet' %} Supplier Ledger</a>
+                        <a href="{% url 'erp:purchase_dashboard' %}">{% include 'erp/partials/icon.html' with name='dashboard' %} Purchase dashboard</a>
+                    </div>
+                </div>
+                {% endif %}
+                {% if header_rights.stock != 'none' %}
+                <div class="dd-sub">
+                    <button type="button" class="dd-sub-btn" aria-expanded="false">{% include 'erp/partials/icon.html' with name='box' %} Stock<span class="dd-sub-arrow">{% include 'erp/partials/icon.html' with name='chevron' %}</span></button>
+                    <div class="dd-submenu">
+                        <a href="{% url 'erp:stock_movement_list' %}">{% include 'erp/partials/icon.html' with name='file' %} Inward &amp; Issue</a>
+                        {% if header_rights.consumption != 'none' %}<a href="{% url 'erp:consumption_list' %}">{% include 'erp/partials/icon.html' with name='gear' %} Consuming entry</a>{% endif %}
+                        {% if header_rights.stock_ledger != 'none' %}<a href="{% url 'erp:stock_ledger' %}">{% include 'erp/partials/icon.html' with name='list' %} Stock ledger</a>{% endif %}
+                        <a href="{% url 'erp:stock_reorder' %}">{% include 'erp/partials/icon.html' with name='alert' %} Stock &amp; Reorder</a>
+                        <a href="{% url 'erp:stock_dashboard' %}">{% include 'erp/partials/icon.html' with name='trend' %} Stock dashboard</a>
+                    </div>
+                </div>
+                {% endif %}
+                {% if header_rights.inward != 'none' or header_rights.requirements != 'none' or header_rights.issue_desk != 'none' or header_rights.material_approval != 'none' or header_rights.bill_desk != 'none' %}
+                <div class="dd-sub">
+                    <button type="button" class="dd-sub-btn" aria-expanded="false">{% include 'erp/partials/icon.html' with name='trend' %} Job flow<span class="dd-sub-arrow">{% include 'erp/partials/icon.html' with name='chevron' %}</span></button>
+                    <div class="dd-submenu">
+                        {% if header_rights.inward != 'none' %}<a href="{% url 'erp:material_waiting' %}">{% include 'erp/partials/icon.html' with name='clock' %} Waiting for material{% if dept_counts.inward %} <em class="pill-count">{{ dept_counts.inward }}</em>{% endif %}</a>
+                        <a href="{% url 'erp:inward_list' %}">{% include 'erp/partials/icon.html' with name='box' %} Customer inward</a>
+                        <a href="{% url 'erp:inward_mapping' %}">{% include 'erp/partials/icon.html' with name='list' %} Inward mapping</a>{% endif %}
+                        {% if header_rights.requirements != 'none' %}<a href="{% url 'erp:requirement_list' %}">{% include 'erp/partials/icon.html' with name='calc' %} Material requirement</a>{% endif %}
+                        {% if header_rights.issue_desk != 'none' %}<a href="{% url 'erp:issue_desk' %}">{% include 'erp/partials/icon.html' with name='list' %} Material issue{% if dept_counts.issue %} <em class="pill-count">{{ dept_counts.issue }}</em>{% endif %}</a>{% endif %}
+                        {% if header_rights.material_approval != 'none' %}<a href="{% url 'erp:material_approval' %}">{% include 'erp/partials/icon.html' with name='trend' %} Mapping approval{% if dept_counts.approve %} <em class="pill-count">{{ dept_counts.approve }}</em>{% endif %}</a>{% endif %}
+                        {% if header_rights.issue_desk != 'none' %}<a href="{% url 'erp:material_issues' %}">{% include 'erp/partials/icon.html' with name='file' %} Issue register</a>{% endif %}
+                        {% if header_rights.bill_desk != 'none' %}<a href="{% url 'erp:bill_desk' %}">{% include 'erp/partials/icon.html' with name='file' %} To bill{% if dept_counts.bill %} <em class="pill-count">{{ dept_counts.bill }}</em>{% endif %}</a>{% endif %}
+                    </div>
+                </div>
+                {% endif %}
             </div>
         </div>
         {% endif %}
@@ -209,7 +231,30 @@
         </div>
     {% endif %}
 
+    <!-- Page heading with a back button (every page) -->
+    <div class="page-bar">
+        {% if request.resolver_match.url_name != 'dashboard' %}
+            <a href="{% url 'erp:dashboard' %}" class="page-back" data-page-back title="Go back">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span>Back</span>
+            </a>
+        {% endif %}
+        <div class="page-bar-text">
+            {% if breadcrumbs %}
+                <nav class="crumbs" aria-label="Breadcrumb">
+                    {% for label, url in breadcrumbs %}
+                        <a href="{{ url }}" style="--i: {{ forloop.counter0 }}">{% if forloop.first %}<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>{% endif %}{{ label }}</a><span class="crumb-sep" aria-hidden="true">›</span>
+                    {% endfor %}
+                    <span class="crumb-cur" data-crumb-cur style="--i: {{ breadcrumbs|length }}" aria-current="page"></span>
+                </nav>
+            {% endif %}
+        </div>
+        <div class="page-actions" data-page-actions></div>
+    </div>
+
+    <div class="page-body">
     {% block content %}{% endblock %}
+    </div>
 </main>
 {% endwith %}
 

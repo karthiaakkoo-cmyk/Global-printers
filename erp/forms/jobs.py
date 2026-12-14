@@ -24,7 +24,7 @@ class CustomerForm(PartyChecksMixin, forms.ModelForm):
         fields = ['name', 'customer_type', 'business_category', 'industry', 'source',
                   'contact_person', 'phone', 'alt_phone', 'email',
                   'address', 'city', 'district', 'state', 'pincode',
-                  'gstin', 'pan', 'credit_days', 'credit_limit', 'note', 'pricing_method']
+                  'gstin', 'pan', 'note', 'pricing_method']   # credit days / limit: not asked (kept as saved)
         widgets = {
             'pricing_method': forms.RadioSelect,
             'name': forms.TextInput(attrs={'placeholder': 'e.g. Anand Sweets'}),
@@ -46,16 +46,12 @@ class CustomerForm(PartyChecksMixin, forms.ModelForm):
             current = getattr(self.instance, f'{name}_id', None)
             field.queryset = field.queryset.model.objects.filter(Q(is_active=True) | Q(pk=current))
             field.empty_label = empty
-        self.fields['credit_limit'].widget.attrs.update({'step': 'any', 'min': '0'})
-        for name in ('customer_type', 'credit_limit', 'credit_days', 'pricing_method'):
+        for name in ('customer_type', 'pricing_method'):
             self.fields[name].required = False
         protect_phones(self, 'phone', 'alt_phone')
 
     def clean_customer_type(self):
         return self.cleaned_data.get('customer_type') or Customer.BUSINESS
-
-    def clean_credit_days(self):
-        return self.cleaned_data.get('credit_days') or 0
 
     def clean_pricing_method(self):
         return self.cleaned_data.get('pricing_method') or self.instance.pricing_method or Customer.EXISTING
@@ -119,9 +115,12 @@ def item_details(item):
 class JobOrderForm(forms.ModelForm):
     class Meta:
         model = JobOrder
-        fields = ['date', 'customer', 'item', 'product_type', 'job_kind', 'size', 'paper', 'gsm', 'quantity', 'price', 'gst_percent', 'cost',
-                  'delivery_date', 'notes']
+        fields = ['date', 'customer', 'item', 'product_type', 'job_kind', 'processing_type', 'plate_type',
+                  'colour', 'size', 'paper_size', 'sides', 'paper', 'gsm', 'quantity', 'sheets', 'price', 'gst_percent', 'cost',
+                  'paper_details', 'delivery_date', 'notes']   # binding is asked on the job card only
+        labels = {'item': 'Material name'}
         widgets = {
+            'paper_details': forms.Textarea(attrs={'rows': 1, 'placeholder': 'e.g. Royal blue, 30 pad, Vasavi 80 gsm'}),
             'date': DateInput(),
             'delivery_date': DateInput(),
             'notes': forms.Textarea(attrs={'rows': 3}),
@@ -136,6 +135,10 @@ class JobOrderForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         active_customers(self)
         paper_dropdown(self)
+        self.fields['processing_type'].choices = [c for c in self.fields['processing_type'].choices if c[0]]
+        self.fields['plate_type'].choices = [('', '- Select -')] + [c for c in self.fields['plate_type'].choices if c[0]]
+        for name in ('paper_size', 'sides'):
+            self.fields[name].choices = [('', '- Select -')] + [c for c in self.fields[name].choices if c[0]]
         from ..models import JobType, Product, ProductType
         for name, model in (('product_type', ProductType), ('job_kind', JobType)):   # only "Active" ones (+ the saved one)
             current = getattr(self.instance, f'{name}_id', None)
@@ -186,7 +189,8 @@ class JobOrderForm(forms.ModelForm):
 
     def particulars(self):
         """Boxes of the one-line "Particulars details" table, in column order."""
-        return [self[n] for n in ('item', 'size', 'paper', 'gsm', 'quantity', 'price', 'gst_percent', 'cost')]
+        return [self[n] for n in ('item', 'colour', 'size', 'paper_size', 'sides', 'paper', 'gsm', 'quantity', 'sheets',
+                                  'price', 'gst_percent', 'cost')]
 
     def clean(self):
         data = super().clean()

@@ -1,17 +1,20 @@
 """Job flow screens around the desks:
-  - Customer inward: material the customer brings for a "Without material" job, mapped to the card and approved
+  - Customer inward: material the customer brings for a "Without material" job
+  - Inward mapping: inward qty given to job cards; Mapping approval: each mapping approved -> Designing
   - Material issue: "With material" cards whose Materials needed are not all issued yet (before Printing)
   - To bill: delivered (dispatched) cards waiting to be billed
 """
 from django.contrib import messages
 from django.db import transaction
+from decimal import Decimal, InvalidOperation
+
 from django.db.models import Count, Prefetch, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
 from ..forms.production import CustomerInwardForm
-from ..models import ZERO, CustomerInward, JobCard, JobMaterial, MaterialIssue, MaterialIssueLine, UserProfile
+from ..models import ZERO, CustomerInward, InwardMapping, JobCard, JobMaterial, MaterialIssue, MaterialIssueLine, UserProfile
 from .common import _confirm_delete, _page, staff_required
 
 
@@ -21,35 +24,73 @@ def _back(request, default):
 
 
 # ------------------------------------------------------------------ Customer inward
+INWARD_STATES = [('open', 'Balance to map'), ('mapped', 'Fully mapped'), ('unapproved', 'Mapping not approved')]
+
+
 @staff_required
 def inward_list(request):
-    qs = CustomerInward.objects.select_related('customer', 'card', 'approved_by')
-    f = {k: request.GET.get(k, '').strip() for k in ('q', 'status')}
-    if f['status'] in dict(CustomerInward.STATUSES):
-        qs = qs.filter(status=f['status'])
+    """Inward entries with mapped / approved qty, balance and the job cards they are mapped to."""
+    qs = CustomerInward.with_totals(CustomerInward.objects.select_related('customer', 'received_by')).prefetch_related(
+        Prefetch('mappings', queryset=InwardMapping.objects.select_related('card').order_by('mapped_at')))
+    f = {k: request.GET.get(k, '').strip() for k in ('q', 'customer', 'state')}
+    if f['customer'].isdigit():
+        qs = qs.filter(customer_id=f['customer'])
     if f['q']:
         q = f['q']
         qs = qs.filter(Q(inward_no__icontains=q) | Q(customer__name__icontains=q) | Q(material__icontains=q)
-                       | Q(card__card_no__icontains=q) | Q(card__job__icontains=q))
-    waiting_cards = list(JobCard.objects.filter(stage__in=[JobCard.INWARD, JobCard.ISSUE])
-                         .select_related('customer').order_by('number'))
+                       | Q(dc_no__icontains=q) | Q(mappings__card__card_no__icontains=q)).distinct()
+    rows = list(qs)
+    if f['state'] == 'open':
+        rows = [i for i in rows if i.balance > 0]
+    elif f['state'] == 'mapped':
+        rows = [i for i in rows if i.balance == 0]
+    elif f['state'] == 'unapproved':
+        rows = [i for i in rows if i.mapped_qty > i.approved_qty]
+    to_approve = InwardMapping.objects.filter(approved_at__isnull=True).count()
+    cards = [
+        {'label': 'Cards waiting for material', 'value': JobCard.objects.filter(
+            stage=JobCard.INWARD, processing_type=JobCard.WITHOUT_MATERIAL).count(),
+         'icon': 'clock', 'tone': 'orange', 'href': reverse('erp:material_waiting')},
+        {'label': 'Inward with balance to map', 'value': sum(1 for i in CustomerInward.with_totals() if i.balance > 0),
+         'icon': 'list', 'tone': 'purple', 'href': '?state=open'},
+        {'label': 'Mappings to approve', 'value': to_approve, 'icon': 'alert', 'tone': 'red',
+         'href': reverse('erp:material_approval')},
+        {'label': 'Inward today', 'value': CustomerInward.objects.filter(date=timezone.localdate()).count(),
+         'icon': 'trend', 'tone': 'green'},
+    ]
+    from ..models import Customer
+    return render(request, 'erp/flow/inward_list.html', {
+        'page': _page(request, rows), 'f': f, 'states': INWARD_STATES, 'cards': cards,
+        'customers': Customer.objects.filter(inwards__isnull=False).distinct().order_by('name'),
+        'can_edit': request.erp_permission != UserProfile.VIEW,
+    })
+
+
+@staff_required
+def material_waiting(request):
+    """Every new job card waits here for its material: With material -> requirement + issue,
+    Without material -> customer inward. Issued cards then go to Material approval."""
+    q = request.GET.get('q', '').strip()
+    qs = JobCard.objects.filter(stage__in=[JobCard.INWARD, JobCard.ISSUE]).select_related('customer')
+    if q:
+        qs = qs.filter(Q(card_no__icontains=q) | Q(job__icontains=q) | Q(customer__name__icontains=q))
+    waiting_cards = list(qs.order_by('needed_by', 'number'))
     _with_material_state(waiting_cards)
     cards = [
-        {'label': 'Cards waiting for material', 'value': sum(1 for c in waiting_cards if c.stage == JobCard.INWARD),
+        {'label': 'Waiting for material', 'value': sum(1 for c in waiting_cards if c.stage == JobCard.INWARD),
          'icon': 'clock', 'tone': 'orange'},
-        {'label': 'Material issued, to approve', 'value': sum(1 for c in waiting_cards if c.stage == JobCard.ISSUE),
-         'icon': 'alert', 'tone': 'blue'},
-        {'label': 'Inward to approve', 'value': CustomerInward.objects.filter(status=CustomerInward.PENDING).count(),
-         'icon': 'alert', 'tone': 'red', 'href': '?status=pending'},
-        {'label': 'Not mapped to a card', 'value': CustomerInward.objects.filter(card__isnull=True).count(),
-         'icon': 'list', 'tone': 'purple'},
-        {'label': 'Approved', 'value': CustomerInward.objects.filter(status=CustomerInward.APPROVED).count(),
-         'icon': 'trend', 'tone': 'green', 'href': '?status=approved'},
+        {'label': 'With material: to issue', 'value': sum(1 for c in waiting_cards if c.stage == JobCard.INWARD
+                                                          and c.processing_type == JobCard.WITH_MATERIAL),
+         'icon': 'box', 'tone': 'purple', 'href': reverse('erp:issue_desk')},
+        {'label': 'Without material: customer inward', 'value': sum(1 for c in waiting_cards if c.stage == JobCard.INWARD
+                                                                    and c.processing_type == JobCard.WITHOUT_MATERIAL),
+         'icon': 'list', 'tone': 'red', 'href': reverse('erp:inward_list')},
+        {'label': 'Mappings to approve', 'value': InwardMapping.objects.filter(approved_at__isnull=True).count(),
+         'icon': 'trend', 'tone': 'blue', 'href': reverse('erp:material_approval')},
     ]
-    return render(request, 'erp/flow/inward_list.html', {
-        'page': _page(request, qs), 'f': f, 'statuses': CustomerInward.STATUSES, 'cards': cards,
-        'waiting_cards': waiting_cards, 'can_edit': request.erp_permission != UserProfile.VIEW,
-    })
+    return render(request, 'erp/flow/material_waiting.html', {
+        'waiting_cards': waiting_cards, 'cards': cards, 'q': q,
+        'can_edit': request.erp_permission != UserProfile.VIEW})
 
 
 def _with_material_state(cards):
@@ -80,27 +121,23 @@ def card_material_approve(request, pk):
 def _inward_form(request, inward=None):
     initial = {}
     card_id = request.GET.get('card', '')
-    if inward is None and card_id.isdigit():           # "+ Inward" from a waiting card
+    if inward is None and card_id.isdigit():           # "+ Inward" from a waiting card: its customer
         card = JobCard.objects.filter(pk=card_id).first()
         if card:
-            initial = {'card': card.pk, 'customer': card.customer_id}
+            initial = {'customer': card.customer_id}
     form = CustomerInwardForm(request.POST or None, instance=inward, initial=initial)
     if request.method == 'POST' and form.is_valid():
         obj = form.save(commit=False)
         if not obj.pk:
             obj.received_by = request.user
         obj.save()
-        if request.POST.get('approve') and obj.status == CustomerInward.PENDING:
-            if obj.card_id:
-                obj.approve(request.user)
-                messages.success(request, f'{obj.inward_no} saved and approved. {obj.card.card_no} goes to Designing.')
-            else:
-                messages.error(request, f'{obj.inward_no} saved. Map it to a job card to approve it.')
-        else:
-            messages.success(request, f'{obj.inward_no} saved.')
+        messages.success(request, f'{obj.inward_no} saved.')
+        if request.POST.get('map'):                     # Save and map -> the mapping page for this customer
+            return redirect(reverse('erp:inward_mapping') + f'?customer={obj.customer_id}&inward={obj.pk}')
         return redirect('erp:inward_list')
     return render(request, 'erp/flow/inward_form.html', {
         'form': form, 'inward': inward, 'units': CustomerInward.UNIT_SUGGESTIONS,
+        'maps': list(inward.mappings.select_related('card', 'mapped_by', 'approved_by')) if inward else [],
         'title': f'Inward {inward.inward_no}' if inward else 'New inward entry'})
 
 
@@ -117,27 +154,168 @@ def inward_edit(request, pk):
 @staff_required
 def inward_delete(request, pk):
     inward = get_object_or_404(CustomerInward, pk=pk)
+    if inward.mappings.exists():
+        messages.error(request, f'{inward.inward_no} is mapped to job cards. Delete the mappings first.')
+        return redirect('erp:inward_edit', pk=pk)
     return _confirm_delete(request, inward, f'Inward {inward.inward_no}',
                            reverse('erp:inward_edit', args=[pk]), reverse('erp:inward_list'))
 
 
+# ------------------------------------------------------------------ Inward mapping + approval
+def _qty(raw):
+    try:
+        value = Decimal(str(raw).strip() or '0')
+    except (InvalidOperation, ValueError):
+        return None
+    return value if value >= 0 else None
+
+
 @staff_required
-def inward_approve(request, pk):
-    """Approve (needs a mapped job card) or undo the approval (POST)."""
+def inward_mapping(request):
+    """Pick the customer: left = their inward entries with balance, right = their "Without material" job cards.
+    Tick inward rows + job cards, type the qty per card, Map selected -> mappings (waiting approval)."""
+    from ..models import Customer
+    customer_id = (request.POST.get('customer') or request.GET.get('customer', '')).strip()
+    customer = Customer.objects.filter(pk=customer_id).first() if customer_id.isdigit() else None
+    inwards, cards, errors = [], [], []
+    if customer:
+        inwards = [i for i in CustomerInward.with_totals(CustomerInward.objects.filter(customer=customer))
+                   .order_by('number') if i.balance > 0]
+        cards = list(JobCard.objects.filter(customer=customer, processing_type=JobCard.WITHOUT_MATERIAL)
+                     .exclude(stage=JobCard.DELIVERED).annotate(_mapped=Sum('inward_maps__qty'))
+                     .order_by('-stage', 'number'))
+        cards.sort(key=lambda c: (c.stage != JobCard.INWARD, c.number))
+    if request.method == 'POST' and customer:
+        picked_in = [i for i in inwards if str(i.pk) in request.POST.getlist('inwards')]
+        wanted = []
+        for c in cards:
+            if str(c.pk) not in request.POST.getlist('cards'):
+                continue
+            q = _qty(request.POST.get(f'qty_{c.pk}', ''))
+            if not q:
+                errors.append(f'{c.card_no}: type the qty to map.')
+            else:
+                wanted.append((c, q))
+        if not picked_in:
+            errors.append('Tick at least one inward row.')
+        if not wanted and not errors:
+            errors.append('Tick at least one job card and type the qty.')
+        total_bal = sum((i.balance for i in picked_in), ZERO)
+        total_want = sum((q for _, q in wanted), ZERO)
+        if not errors and total_want > total_bal:
+            errors.append(f'Map qty {total_want.normalize():f} is more than the balance of the ticked inward '
+                          f'rows ({total_bal.normalize():f}).')
+        if not errors:
+            made = []
+            with transaction.atomic():
+                left = {i.pk: i.balance for i in picked_in}
+                for c, q in wanted:                      # fill each card from the ticked inward rows in order
+                    for i in picked_in:
+                        if q <= 0:
+                            break
+                        take = min(q, left[i.pk])
+                        if take <= 0:
+                            continue
+                        made.append(InwardMapping.objects.create(inward=i, card=c, qty=take, mapped_by=request.user))
+                        left[i.pk] -= take
+                        q -= take
+            messages.success(request, f'{len(made)} mapping(s) saved. Approve them on Mapping approval.')
+            return redirect(reverse('erp:inward_mapping') + f'?customer={customer.pk}')
+        for e in errors:
+            messages.error(request, e)
+    picked_inwards = set(request.POST.getlist('inwards')) or {request.GET.get('inward', '')}
+    picked_cards = set(request.POST.getlist('cards'))
+    for i in inwards:
+        i.picked = str(i.pk) in picked_inwards
+    for c in cards:
+        c.mapped = c._mapped or ZERO
+        c.picked = str(c.pk) in picked_cards
+        c.typed = request.POST.get(f'qty_{c.pk}', '')
+    today = (InwardMapping.objects.filter(mapped_at__date=timezone.localdate())
+             .select_related('inward', 'card', 'mapped_by').order_by('-mapped_at'))
+    customers = Customer.objects.filter(Q(inwards__isnull=False) | Q(
+        job_cards__processing_type=JobCard.WITHOUT_MATERIAL, job_cards__stage=JobCard.INWARD)).distinct().order_by('name')
+    return render(request, 'erp/flow/inward_mapping.html', {
+        'customer': customer, 'customers': customers, 'inwards': inwards, 'cards': cards, 'today': today,
+        'can_edit': request.erp_permission != UserProfile.VIEW})
+
+
+@staff_required
+def material_approval(request):
+    """Mapping approval (Without material jobs): left = inward entries with mappings to approve, right = the
+    mappings of the picked inward. Approve -> the job card goes to the Designer."""
+    pending = InwardMapping.objects.filter(approved_at__isnull=True)
+    # Only inwards that really have a mapping waiting (a plain mappings__approved_at__isnull filter also
+    # matches inwards with no mapping at all, so the page opened on an empty one).
+    inwards = list(CustomerInward.with_totals(CustomerInward.objects.filter(pk__in=pending.values('inward'))
+                                              .select_related('customer')).order_by('number'))
+    counts = dict(pending.values_list('inward').annotate(n=Count('id')))
+    for i in inwards:
+        i.to_approve = counts.get(i.pk, 0)
+    picked = request.GET.get('inward', '')
+    current = next((i for i in inwards if str(i.pk) == picked), inwards[0] if inwards else None)
+    rows = list(pending.filter(inward=current).select_related('card', 'mapped_by')) if current else []
+    summary = [
+        {'label': 'Mappings to approve', 'value': pending.count(), 'icon': 'alert', 'tone': 'red'},
+        {'label': 'Inward entries', 'value': len(inwards), 'icon': 'list', 'tone': 'purple'},
+        {'label': 'Approved today', 'value': InwardMapping.objects.filter(
+            approved_at__date=timezone.localdate()).count(), 'icon': 'trend', 'tone': 'green',
+         'href': reverse('erp:inward_mapped_list')},
+    ]
+    return render(request, 'erp/flow/material_approval.html', {
+        'inwards': inwards, 'sel': current, 'rows': rows, 'summary': summary,
+        'can_edit': request.erp_permission != UserProfile.VIEW})
+
+
+@staff_required
+def mapping_action(request, pk):
+    """POST action=approve / undo (approval) / delete (an unapproved mapping)."""
+    m = get_object_or_404(InwardMapping.objects.select_related('inward', 'card'), pk=pk)
     if request.method != 'POST':
-        return redirect('erp:inward_list')
-    inward = get_object_or_404(CustomerInward.objects.select_related('card'), pk=pk)
-    if request.POST.get('action') == 'undo':
-        if inward.status == CustomerInward.APPROVED:
-            inward.undo_approval()
-            messages.success(request, f'{inward.inward_no}: approval undone.')
-    elif inward.status == CustomerInward.PENDING:
-        if not inward.card_id:
-            messages.error(request, f'{inward.inward_no}: map it to a job card first (Edit).')
-        else:
-            inward.approve(request.user)
-            messages.success(request, f'{inward.inward_no}: approved. {inward.card.card_no} goes to Designing.')
-    return _back(request, 'erp:inward_list')
+        return redirect('erp:material_approval')
+    action = request.POST.get('action', '')
+    label = f'{m.inward.inward_no} -> {m.card.card_no}'
+    if action == 'approve' and not m.is_approved:
+        m.approve(request.user)
+        m.card.refresh_from_db()
+        messages.success(request, f'{label}: approved.' + (' Sent to the Designer.'
+                                                           if m.card.stage == JobCard.DESIGNING else ''))
+    elif action == 'undo' and m.is_approved:
+        m.undo()
+        messages.success(request, f'{label}: approval undone.')
+    elif action == 'delete' and not m.is_approved:
+        card = m.card
+        m.delete()
+        card.save(update_fields=['updated_at'])
+        messages.success(request, f'{label}: mapping deleted.')
+    else:
+        messages.error(request, f'{label}: that step is not possible now.')
+    return _back(request, 'erp:material_approval')
+
+
+@staff_required
+def mapping_approve_all(request, pk):
+    """Approve every mapping of one inward entry (POST)."""
+    inward = get_object_or_404(CustomerInward, pk=pk)
+    if request.method == 'POST':
+        rows = list(inward.mappings.filter(approved_at__isnull=True).select_related('card'))
+        for m in rows:
+            m.approve(request.user)
+        messages.success(request, f'{inward.inward_no}: {len(rows)} mapping(s) approved.')
+    return _back(request, 'erp:material_approval')
+
+
+@staff_required
+def inward_mapped_list(request):
+    """Approved mappings (with undo)."""
+    qs = InwardMapping.objects.filter(approved_at__isnull=False).select_related(
+        'inward__customer', 'card', 'mapped_by', 'approved_by').order_by('-approved_at')
+    q = request.GET.get('q', '').strip()
+    if q:
+        qs = qs.filter(Q(inward__inward_no__icontains=q) | Q(card__card_no__icontains=q)
+                       | Q(inward__customer__name__icontains=q) | Q(inward__material__icontains=q))
+    return render(request, 'erp/flow/inward_mapped_list.html', {
+        'page': _page(request, qs), 'q': q, 'can_edit': request.erp_permission != UserProfile.VIEW})
 
 
 # ------------------------------------------------------------------ Material requirement entry
@@ -206,7 +384,9 @@ def requirement_entry(request, pk):
     """Material requirement entry of one job card (like the job sheet): rows + requirement summary."""
     from ..forms.production import RequirementFormSet
     card = get_object_or_404(JobCard.objects.select_related('customer', 'product_type', 'job_kind'), pk=pk)
-    formset = RequirementFormSet(request.POST or None, instance=card, prefix='req')
+    initial = _requirement_fill(card)
+    formset = RequirementFormSet(request.POST or None, instance=card, prefix='req', initial=initial)
+    formset.extra = max(len(initial), 1)
     if request.method == 'POST' and formset.is_valid():
         formset.save()
         card.refresh_from_db()
@@ -220,13 +400,29 @@ def requirement_entry(request, pk):
     for f in formset.forms:
         f.done = issued.get(f.instance.pk)
     return render(request, 'erp/flow/requirement_entry.html', {
-        'card': card, 'formset': formset, 'rows': rows,
+        'card': card, 'formset': formset, 'rows': rows, 'fetched_from': getattr(card, 'fetched_from', None),
         'summary': _summary_by_material(rows, lambda m: m.qty),
         'total': sum((m.qty for m in rows), ZERO),
         'can_edit': request.erp_permission != UserProfile.VIEW,
         'cards_open': JobCard.objects.filter(processing_type=JobCard.WITH_MATERIAL).exclude(stage=JobCard.DELIVERED)
                                      .select_related('customer').order_by('-number')[:200],
     })
+
+
+def _requirement_fill(card):
+    """New rows of the requirement entry, filled in: Copies = the job card's No. of copies. A card with no rows yet
+    also gets the rows of the last job card of the same job (material, wastage %)."""
+    copies = card.planned_qty or None
+    if card.materials.exists():
+        return [{'copies': copies}]
+    last = (JobCard.objects.filter(job=card.job, materials__isnull=False).exclude(pk=card.pk)
+            .order_by('-number').first())
+    if not last:
+        return [{'copies': copies}]
+    card.fetched_from = last
+    return [{'item': m.item_id, 'copies': copies,
+             'waste_pct': f'{m.waste_pct.normalize():f}' if m.waste_pct is not None else None}
+            for m in last.materials.all()]
 
 
 # ------------------------------------------------------------------ Material issue
@@ -243,19 +439,31 @@ def issue_desk(request):
         c.rows = by_card.get(c.pk, [])
         c.to_issue = sum((m.balance for m in c.rows), ZERO)
         c.short = any(m.in_stock is not None and m.in_stock < m.balance for m in c.rows)
-    to_approve = list(JobCard.objects.filter(stage=JobCard.ISSUE).select_related('customer').order_by('needed_by', 'number'))
-    _with_material_state(to_approve)
-    issues = MaterialIssue.objects.select_related('issued_by').prefetch_related(
-        Prefetch('lines', queryset=MaterialIssueLine.objects.select_related('material__card', 'material__item')))
     summary = [
         {'label': 'Waiting for issue', 'value': len(waiting), 'icon': 'box', 'tone': 'orange'},
-        {'label': 'Issued, to approve', 'value': len(to_approve), 'icon': 'list', 'tone': 'blue'},
         {'label': 'Short in stock', 'value': sum(1 for c in waiting if c.short), 'icon': 'alert', 'tone': 'red'},
-        {'label': 'Issues today', 'value': issues.filter(issued_at__date=timezone.localdate()).count(),
-         'icon': 'trend', 'tone': 'green'},
     ]
     return render(request, 'erp/flow/issue_desk.html', {
-        'waiting': waiting, 'to_approve': to_approve, 'issues': _page(request, issues), 'summary': summary,
+        'waiting': waiting, 'summary': summary, 'can_edit': request.erp_permission != UserProfile.VIEW})
+
+
+@staff_required
+def material_issues(request):
+    """Issue register: every Material issue made (MIS no.), with undo."""
+    issues = MaterialIssue.objects.select_related('issued_by').prefetch_related(
+        Prefetch('lines', queryset=MaterialIssueLine.objects.select_related('material__card', 'material__item')))
+    q = request.GET.get('q', '').strip()
+    if q:
+        issues = issues.filter(Q(issue_no__icontains=q) | Q(lines__material__card__card_no__icontains=q)
+                               | Q(lines__material__item__description__icontains=q)).distinct()
+    summary = [
+        {'label': 'Issues today', 'value': issues.filter(issued_at__date=timezone.localdate()).count(),
+         'icon': 'trend', 'tone': 'green'},
+        {'label': 'Issues this month', 'value': issues.filter(issued_at__date__gte=timezone.localdate().replace(day=1)).count(),
+         'icon': 'list', 'tone': 'blue'},
+    ]
+    return render(request, 'erp/flow/material_issues.html', {
+        'issues': _page(request, issues), 'q': q, 'summary': summary,
         'can_edit': request.erp_permission != UserProfile.VIEW})
 
 
@@ -305,8 +513,10 @@ def material_issue_create(request):
                     MaterialIssueLine.objects.create(issue=issue, material=m, qty=qty, movement=move)
                 for c in cards:
                     c.refresh_from_db()
-                    c.save(update_fields=['updated_at'])     # nothing left -> Ready to print
-            messages.success(request, f'{issue.issue_no}: {len(lines)} row(s) issued.')
+                    c.save(update_fields=['updated_at'])     # fully issued -> Designing (no approval)
+            sent = [c.card_no for c in cards if c.stage == JobCard.DESIGNING]
+            messages.success(request, f'{issue.issue_no}: {len(lines)} row(s) issued.'
+                             + (f' {", ".join(sent)} sent to the Designer.' if sent else ''))
             return redirect('erp:issue_desk')
     for m in rows:
         m.error = errors.get(m.pk, '')
@@ -328,7 +538,7 @@ def material_issue_delete(request, pk):
     """Undo a whole issue: its stock Issue rows go (stock comes back), cards may wait for issue again."""
     issue = get_object_or_404(MaterialIssue, pk=pk)
     if request.method != 'POST':
-        return redirect('erp:issue_desk')
+        return redirect('erp:material_issues')
     cards = {l.material.card for l in issue.lines.select_related('material__card')}
     with transaction.atomic():
         moves = [l.movement_id for l in issue.lines.all()]
@@ -339,7 +549,7 @@ def material_issue_delete(request, pk):
             c.refresh_from_db()
             c.save(update_fields=['updated_at'])
     messages.success(request, f'{issue.issue_no} undone, stock is back.')
-    return redirect('erp:issue_desk')
+    return redirect('erp:material_issues')
 
 
 def _delete_movements(ids):
@@ -354,7 +564,7 @@ def bill_desk(request):
     base = JobCard.objects.filter(stage=JobCard.DELIVERED).select_related('customer', 'job_order', 'billed_by')
     to_bill = base.filter(billed_at__isnull=True)
     billed = base.filter(billed_at__isnull=False)
-    qs = (billed.order_by('-billed_at') if show == 'billed' else to_bill.order_by('delivered_at', 'number'))
+    qs = (billed.order_by('-billed_at') if show == 'billed' else to_bill.order_by('-number'))
     q = request.GET.get('q', '').strip()
     if q:
         qs = qs.filter(Q(card_no__icontains=q) | Q(customer__name__icontains=q) | Q(job__icontains=q)

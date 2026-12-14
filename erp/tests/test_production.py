@@ -126,14 +126,16 @@ class ProductionScreenTests(TestCase):
         data = {'date': '2026-11-30', 'customer': self.card.customer_id, 'job': 'Seed notice',
                 'machine': machine.pk, 'operator': operator.pk, 'planned_qty': 1000, 'good_qty': 0,
                 'waste_qty': 0, 'hours': '0', 'status': 'planned', 'contact_no': '98420 00000',
-                'gsm': '21 kg', 'plates': '4', 'paper_size': 'dummy', 'sides': 'double', 'matter': 'variety',
-                'job_type': 'new', 'plate_type': 'new', 'paper_details': 'Royal blue, 30 pad', 'sheets': '6 pkt',
+                'gsm_0': '21', 'gsm_1': 'kg', 'plates': '4', 'paper_size': 'dummy', 'sides': 'double', 'matter': 'variety',
+                'job_type': 'new', 'plate_type': 'new', 'paper_details': 'Royal blue, 30 pad',
                 'copy_1': 'White', 'copy_2': 'Pink', 'binding_set': '50 x 2', 'numbering': 'pad',
                 'total_amount': '2500', 'advance': '1000'}
         response = self.client.post(reverse('erp:jobcard_create'), data)
         self.assertRedirects(response, reverse('erp:jobcard_list'))
         card = JobCard.objects.get(job='Seed notice')
         self.assertEqual((card.paper_size, card.sides, card.plates, card.numbering), ('dummy', 'double', None, 'pad'))   # plates not on the form
+        # 1st-4th copy and Set (paper form boxes) are saved; matter / new-reprint are not on the form
+        self.assertEqual((card.copy_1, card.copy_2, card.binding_set, card.matter), ('White', 'Pink', '50 x 2', ''))
         self.assertEqual(card.balance, 1500)
         self.assertEqual(card.order_type, JobCard.B2C)   # nothing picked = B to C
         card.order_type = JobCard.B2B
@@ -142,7 +144,7 @@ class ProductionScreenTests(TestCase):
         listed = self.client.get(reverse('erp:jobcard_list') + '?type=b2b').context['page']
         self.assertEqual([c.pk for c in listed], [card.pk])
         html = self.client.get(reverse('erp:jobcard_print', args=[card.pk])).content.decode()
-        for text in ['Seed notice', '98420 00000', '21 kg', '6 pkt', 'Pink', '50 x 2', '₹1,500.00',
+        for text in ['Seed notice', '98420 00000', '21 kg', '₹1,500.00',
                      'tick on"><i></i>Dummy', 'tick on"><i></i>Double Side', 'tick on"><i></i>Pad']:
             self.assertIn(text, html)
         # Nothing ticked is fine; advance above the total is not
@@ -217,6 +219,84 @@ class ProductionScreenTests(TestCase):
 
 
 
+    def test_plates_and_machine_fit(self):
+        """No. of plates = colours x sides (until changed); Printing desk lists the machines that suit the job first."""
+        Product.objects.create(name='AB job')
+        data = {'date': '2026-11-30', 'customer': self.card.customer_id, 'job': 'AB job', 'planned_qty': 1000,
+                'sides': 'double', 'print_colour': 'double', 'plate_type': 'new', 'plate_kind': 'polymaster',
+                'total_amount': '0', 'advance': '0'}
+        self.assertRedirects(self.client.post(reverse('erp:jobcard_create'), data), reverse('erp:jobcard_list'))
+        card = JobCard.objects.get(job='AB job')
+        self.assertEqual((card.print_colour, card.plate_kind, card.plates), ('double', 'polymaster', 4))
+        data.update({'sides': 'single', 'good_qty': 0, 'waste_qty': 0, 'hours': '0'})   # still the auto count: follows
+        r = self.client.post(reverse('erp:jobcard_edit', args=[card.pk]), data)
+        self.assertEqual(r.status_code, 302, getattr(r.context and r.context.get('form'), 'errors', ''))
+        card.refresh_from_db()
+        self.assertEqual(card.plates, 2)
+        card.plates = 3                                # the designer's count stays
+        card.save()
+        data['print_colour'] = 'single'
+        self.client.post(reverse('erp:jobcard_edit', args=[card.pk]), data)
+        card.refresh_from_db()
+        self.assertEqual((card.print_colour, card.plates), ('single', 3))
+        # Machines: AB Dick (2 colour, Plate and Polymaster) suits; a 1 colour plate-only machine does not
+        ab = Machine.objects.create(name='AB Dick test', colours=2, plate_kinds='both')
+        one = Machine.objects.create(name='Plate only test', colours=1, plate_kinds='plate')
+        self.assertEqual(ab.misfit('double', 'polymaster'), '')
+        self.assertEqual(one.misfit('double', ''), '1 colour only')
+        self.assertEqual(one.misfit('single', 'polymaster'), 'Plate only')
+        card.print_colour, card.stage, card.machine = 'double', JobCard.READY, None
+        card.plate_kind = 'polymaster'
+        card.save()
+        page = self.client.get(reverse('erp:printing_desk') + '?show=ready')
+        row = next(c for c in page.context['page'] if c.pk == card.pk)
+        fits = [m.name for m, why in row.machine_opts if not why]
+        self.assertIn('AB Dick test', fits)
+        self.assertNotIn('Plate only test', fits)
+        self.assertContains(page, 'Plate only test ✕ 1 colour only')
+        self.client.post(reverse('erp:printing_action', args=[card.pk]), {'action': 'start', 'machine': ab.pk})
+        card.refresh_from_db()
+        self.assertEqual((card.stage, card.machine_id), (JobCard.PRINTING, ab.pk))
+
+
+    def test_job_type_hides_desk_boxes(self):
+        """A job type that skips a desk: its boxes are hidden on the job card and not saved."""
+        from ..models import JobType
+        Product.objects.create(name='Cut only job')
+        kind = JobType.objects.create(name='No print test', printing=False, cutting=False, binding=False)
+        page = self.client.get(reverse('erp:jobcard_create'))
+        self.assertEqual(page.context['form'].job_kind_map()[str(kind.pk)], ['printing', 'cutting', 'binding'])
+        self.assertContains(page, 'id="jcKindDesks"')
+        data = {'date': '2026-11-30', 'customer': self.card.customer_id, 'job': 'Cut only job', 'planned_qty': 500,
+                'job_kind': kind.pk, 'print_colour': 'double', 'plate_type': 'new', 'plate_kind': 'plate',
+                'cut_before': 'on', 'numbering': 'pad', 'binding_note': '50 x 2', 'total_amount': '0', 'advance': '0'}
+        self.assertRedirects(self.client.post(reverse('erp:jobcard_create'), data), reverse('erp:jobcard_list'))
+        card = JobCard.objects.get(job='Cut only job')
+        self.assertEqual((card.print_colour, card.plate_type, card.plate_kind, card.plates), ('', '', '', None))
+        self.assertEqual((card.cut_before, card.numbering, card.binding_note), (False, '', ''))
+
+
+    def test_product_type_job_types(self):
+        """Master > Product types > Job types: the job card lists only those (none = all) and refuses another."""
+        from ..models import JobType, ProductType
+        ptype = ProductType.objects.create(name='Cover test')
+        mine, other = JobType.objects.create(name='Envelope test'), JobType.objects.create(name='Bill test')
+        r = self.client.post(reverse('erp:master_create', args=['product-types']),
+                             {'name': 'Pad test', 'is_active': 'True', 'job_types': [other.pk]})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(list(ProductType.objects.get(name='Pad test').job_types.all()), [other])
+        ptype.job_types.add(mine)
+        form = self.client.get(reverse('erp:jobcard_create')).context['form']
+        self.assertEqual(form.kind_types_map()[str(ptype.pk)], [str(mine.pk)])
+        Product.objects.create(name='Env job')
+        data = {'date': '2026-11-30', 'customer': self.card.customer_id, 'job': 'Env job', 'planned_qty': 100,
+                'product_type': ptype.pk, 'job_kind': other.pk, 'total_amount': '0', 'advance': '0'}
+        r = self.client.post(reverse('erp:jobcard_create'), data)
+        self.assertIn('job_kind', r.context['form'].errors)
+        data['job_kind'] = mine.pk
+        self.assertRedirects(self.client.post(reverse('erp:jobcard_create'), data), reverse('erp:jobcard_list'))
+
+
 class JobCardAttachmentTests(TestCase):
     """Paper details on the job card take one attachment (photo / PDF of the paper or matter)."""
     def setUp(self):
@@ -288,24 +368,38 @@ class ProcessingTypeTests(TestCase):
 
 
 class PlateFieldTests(TestCase):
-    """Job card header: Plate = New plate / Existing plate."""
+    """Plate (New / Existing) is picked on the job card; the No. of plates is given by the designer."""
     def setUp(self):
         call_command('erp_sample', '--load', verbosity=0)
         self.user = User.objects.create_user('owner', password='Str0ng-Pass-123', is_staff=True)
         UserProfile.objects.create(user=self.user, mobile='98260 45123', permission=UserProfile.FULL)
         self.client.force_login(self.user)
 
-    def test_plate_dropdown_in_header_and_saved(self):
+    def test_plate_picked_on_designer_page(self):
         page = self.client.get(reverse('erp:jobcard_create')).content.decode()
-        self.assertIn('<select name="plate_type"', page)
-        self.assertIn('Existing plate', page)
+        self.assertIn('name="plate_type"', page)                    # New / Existing plate on the job card
+        self.assertIn('Existing plate / master', page)
         Product.objects.create(name='Plate job')
         customer = JobCard.objects.first().customer
         self.client.post(reverse('erp:jobcard_create'), {
             'date': '2026-11-30', 'customer': customer.pk, 'job': 'Plate job', 'planned_qty': 100,
             'total_amount': '10', 'advance': '0', 'plate_type': 'old'})
         card = JobCard.objects.get(job='Plate job')
-        self.assertEqual(card.plate_type, 'old')
+        self.assertEqual(card.plate_type, 'old')                      # saved from the job card
+        JobCard.objects.filter(pk=card.pk).update(stage=JobCard.DESIGNING)   # now on the Designer page
+        desk = self.client.get(reverse('erp:designer_desk') + '?q=Plate+job').content.decode()
+        self.assertIn(f'name="plates" form="ds-{card.pk}"', desk)
+        self.assertNotIn('name="plate_type"', desk)
+        url = reverse('erp:designer_action', args=[card.pk])
+        self.client.post(url, {'action': 'save', 'plates': '4', 'design_status': card.design_status})
+        card.refresh_from_db()
+        self.assertEqual(card.plates, 4)
+        self.client.post(url, {'action': 'save', 'plates': 'abc', 'design_status': card.design_status})
+        card.refresh_from_db()
+        self.assertEqual(card.plates, 4)                              # not a number: kept
+        self.client.post(url, {'action': 'save', 'plates': '', 'design_status': card.design_status})
+        card.refresh_from_db()
+        self.assertIsNone(card.plates)
         self.assertIn('Existing plate', self.client.get(reverse('erp:jobcard_print', args=[card.pk])).content.decode())
 
 
@@ -320,8 +414,11 @@ class ReprintTests(TestCase):
 
     def test_form_has_history_box(self):
         html = self.client.get(reverse('erp:jobcard_create')).content.decode()
-        self.assertIn('id="jcHistory"', html)
-        self.assertNotIn('id="jcHistory"', self.client.get(reverse('erp:jobcard_edit', args=[self.card.pk])).content.decode())
+        self.assertIn('id="jcPrev"', html)
+        self.assertIn('Previous job card', html)
+        self.assertNotIn('id="jcHistory"', html)
+        self.assertNotIn('name="contact_no"', html)                 # Contact no. comes from the customer
+        self.assertNotIn('id="jcPrev"', self.client.get(reverse('erp:jobcard_edit', args=[self.card.pk])).content.decode())
 
     def test_customer_jobs_with_reprint_fill(self):
         data = self.client.get(reverse('erp:jobcard_customer_jobs', args=[self.card.customer_id])).json()
@@ -356,75 +453,92 @@ class JobFlowTests(TestCase):
         self.client.post(reverse('erp:jobcard_create'), data)
         return JobCard.objects.get(job=name)
 
-    def test_without_material_waits_for_inward_approval(self):
-        from ..models import CustomerInward
+    def test_without_material_inward_mapping_approval(self):
+        from ..models import CustomerInward, InwardMapping
         card = self._card('Flow A', 'without')
+        card2 = self._card('Flow A2', 'without')
         self.assertEqual(card.stage, JobCard.INWARD)
-        self.assertNotIn(card, self.client.get(reverse('erp:designer_desk')).context.get('cards', []) or [])
-        page = self.client.get(reverse('erp:inward_list')).content.decode()
-        self.assertIn(card.card_no, page)                          # on the waiting list
-        # inward without mapping cannot be approved
+        self.assertIn(card.card_no, self.client.get(reverse('erp:material_waiting')).content.decode())
+        # inward entry: no card on it now
         self.client.post(reverse('erp:inward_create'), {'date': '2026-12-01', 'customer': self.customer.pk,
-                                                         'material': 'Maplitho 70 gsm', 'qty': '500', 'unit': 'sheets',
-                                                         'approve': '1'})
+                                                         'dc_no': 'DC-9', 'material': 'Maplitho 70 gsm',
+                                                         'qty': '500', 'unit': 'sheets'})
         inward = CustomerInward.objects.get(material='Maplitho 70 gsm')
-        self.assertEqual((inward.inward_no, inward.status), ('IN-0001', CustomerInward.PENDING))
+        self.assertEqual((inward.inward_no, inward.balance), ('IN-0001', 500))
+        # mapping page: the party's inward rows and Without material cards
+        url = reverse('erp:inward_mapping')
+        page = self.client.get(url + f'?customer={self.customer.pk}')
+        self.assertIn(inward, page.context['inwards'])
+        self.assertIn(card, page.context['cards'])
+        # more than the balance: refused
+        self.client.post(url, {'customer': self.customer.pk, 'inwards': [inward.pk], 'cards': [card.pk],
+                               f'qty_{card.pk}': '600'})
+        self.assertFalse(InwardMapping.objects.exists())
+        # 300 + 150 -> two mappings, balance 50
+        self.client.post(url, {'customer': self.customer.pk, 'inwards': [inward.pk], 'cards': [card.pk, card2.pk],
+                               f'qty_{card.pk}': '300', f'qty_{card2.pk}': '150'})
+        self.assertEqual(InwardMapping.objects.count(), 2)
+        self.assertEqual((inward.mapped_qty, inward.approved_qty, inward.balance), (450, 0, 50))
+        card.refresh_from_db()
+        self.assertEqual(card.stage, JobCard.INWARD)                 # mapped, not approved yet
+        self.assertContains(self.client.get(reverse('erp:jobcard_list')), 'Mapped, waiting approval')
+        # approval page: inward on the left, its mappings on the right
+        approval = self.client.get(reverse('erp:material_approval') + f'?inward={inward.pk}')
+        self.assertEqual(approval.context['sel'], inward)
+        self.assertEqual(len(approval.context['rows']), 2)
+        m = InwardMapping.objects.get(card=card)
+        self.client.post(reverse('erp:mapping_action', args=[m.pk]), {'action': 'approve'})
+        card.refresh_from_db()
+        self.assertEqual(card.stage, JobCard.DESIGNING)              # approved -> Designer
+        self.assertIn(m, list(self.client.get(reverse('erp:inward_mapped_list')).context['page']))
+        list_html = self.client.get(reverse('erp:inward_list')).content.decode()
+        for text in ('IN-0001', 'DC-9', card.card_no, '✓ Approved'):
+            self.assertIn(text, list_html)
+        # undo -> waits again; delete the other (unapproved) mapping
+        self.client.post(reverse('erp:mapping_action', args=[m.pk]), {'action': 'undo'})
         card.refresh_from_db()
         self.assertEqual(card.stage, JobCard.INWARD)
-        # map + approve -> Designing
-        self.client.post(reverse('erp:inward_edit', args=[inward.pk]), {
-            'date': '2026-12-01', 'customer': self.customer.pk, 'card': card.pk, 'material': 'Maplitho 70 gsm',
-            'qty': '500', 'unit': 'sheets'})
-        self.client.post(reverse('erp:inward_approve', args=[inward.pk]))
-        inward.refresh_from_db()
+        m2 = InwardMapping.objects.get(card=card2)
+        self.client.post(reverse('erp:mapping_action', args=[m2.pk]), {'action': 'delete'})
+        self.assertFalse(InwardMapping.objects.filter(pk=m2.pk).exists())
+        # approve all of an inward
+        self.client.post(reverse('erp:mapping_approve_all', args=[inward.pk]))
         card.refresh_from_db()
-        self.assertEqual((inward.status, card.stage), (CustomerInward.APPROVED, JobCard.DESIGNING))
-        # undo -> waits again
-        self.client.post(reverse('erp:inward_approve', args=[inward.pk]), {'action': 'undo'})
-        card.refresh_from_db()
-        self.assertEqual(card.stage, JobCard.INWARD)
-
-    def test_inward_card_must_be_same_customer(self):
-        from ..models import CustomerInward
-        card = self._card('Flow B', 'without')
-        other = Customer.objects.exclude(pk=self.customer.pk).first()
-        response = self.client.post(reverse('erp:inward_create'), {
-            'date': '2026-12-01', 'customer': other.pk, 'card': card.pk, 'material': 'Board', 'qty': '10', 'unit': 'kg'})
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(CustomerInward.objects.exists())
+        self.assertEqual(card.stage, JobCard.DESIGNING)
+        # an inward with mappings cannot be deleted; qty cannot go below the mapped qty
+        self.client.post(reverse('erp:inward_delete', args=[inward.pk]))
+        self.assertTrue(CustomerInward.objects.filter(pk=inward.pk).exists())
+        r = self.client.post(reverse('erp:inward_edit', args=[inward.pk]), {
+            'date': '2026-12-01', 'customer': self.customer.pk, 'material': 'Maplitho 70 gsm', 'qty': '100',
+            'unit': 'sheets'})
+        self.assertEqual(r.status_code, 200)
 
     def test_with_material_inward_issue_approve_design_send(self):
         from ..models import JobMaterial, StockItem, StockMovement
         card = self._card('Flow C', 'with')
         self.assertEqual(card.stage, JobCard.INWARD)                # every new card: Inward page first
-        self.assertIn(card.card_no, self.client.get(reverse('erp:inward_list')).content.decode())
+        self.assertIn(card.card_no, self.client.get(reverse('erp:material_waiting')).content.decode())
+        self.assertNotIn(card.card_no, self.client.get(reverse('erp:inward_list')).content.decode())
         self.assertNotIn(card, list(self.client.get(reverse('erp:designer_desk')).context['page']))
         item = StockItem.objects.filter(keep_stock=True).first()
         StockMovement.objects.create(date=date(2026, 11, 1), movement=StockMovement.INWARD, item=item, qty=1000)
         m = JobMaterial.objects.create(card=card, item=item, qty=5)
         self.assertIn(card.card_no, self.client.get(reverse('erp:issue_desk')).content.decode())
-        approve = reverse('erp:card_material_approve', args=[card.pk])
-        self.client.post(approve)                                   # not issued yet: refused
-        card.refresh_from_db()
-        self.assertEqual(card.stage, JobCard.INWARD)
         back = reverse('erp:issue_desk')
         response = self.client.post(reverse('erp:jobcard_material', args=[card.pk, m.pk]), {'action': 'issue', 'next': back})
         self.assertRedirects(response, back, fetch_redirect_response=False)
         card.refresh_from_db()
-        self.assertEqual(card.stage, JobCard.ISSUE)                 # issued -> waiting approval
-        desk = self.client.get(reverse('erp:issue_desk'))
-        self.assertIn(card, desk.context['to_approve'])             # Approve on the Material issue page
-        self.assertContains(desk, reverse('erp:card_material_approve', args=[card.pk]))
-        self.assertContains(self.client.get(reverse('erp:jobcard_list')), 'Issued, waiting approval')
-        # undo the issue -> waits again
+        self.assertEqual(card.stage, JobCard.DESIGNING)             # With material: issued = no approval needed
+        self.assertIsNotNone(card.material_ok_at)
+        self.assertContains(self.client.get(reverse('erp:jobcard_list')), '✓ Issued')
+        # undo the issue (design not started) -> waits again
         self.client.post(reverse('erp:jobcard_material', args=[card.pk, m.pk]), {'action': 'undo'})
         card.refresh_from_db()
         self.assertEqual(card.stage, JobCard.INWARD)
-        # issue again, approve -> Designer
+        # issue again -> Designer
         self.client.post(reverse('erp:jobcard_material', args=[card.pk, m.pk]), {'action': 'issue'})
-        self.client.post(approve)
         card.refresh_from_db()
-        self.assertEqual((card.stage, card.material_ok_by), (JobCard.DESIGNING, self.user))
+        self.assertEqual(card.stage, JobCard.DESIGNING)
         self.assertIn(card, list(self.client.get(reverse('erp:designer_desk')).context['page']))
         # design approved -> list shows it + Send to printing
         self.client.post(reverse('erp:designer_action', args=[card.pk]), {'action': 'done'})
@@ -462,7 +576,8 @@ class JobFlowTests(TestCase):
 
     def test_menu_links(self):
         html = self.client.get(reverse('erp:jobcard_list')).content.decode()
-        for url in ('erp:inward_list', 'erp:issue_desk', 'erp:bill_desk'):
+        for url in ('erp:material_waiting', 'erp:inward_list', 'erp:inward_mapping', 'erp:issue_desk', 'erp:material_approval', 'erp:material_issues',
+                    'erp:bill_desk'):
             self.assertIn(reverse(url), html)
 
 
@@ -498,17 +613,39 @@ class MaterialRequirementIssueTests(TestCase):
         self.assertEqual(JobMaterial.required(1000, 4, 10), Decimal('275'))     # 250 sheets + 10 % = 275
         self.assertEqual(JobMaterial.required(1001, 4, 0), Decimal('251'))
         self.assertIsNone(JobMaterial.required(None, 4, 0))
-        self._req(self.cards[0], [{'particulars': 'Inner', 'item': self.item.pk, 'copies': '1000', 'ups': '4',
-                                   'waste_pct': '10', 'qty': ''}])
+        self._req(self.cards[0], [{'item': self.item.pk, 'copies': '1000', 'waste_pct': '10', 'qty': ''}])
         m = self.cards[0].materials.get()
-        self.assertEqual((m.particulars, m.qty), ('Inner', Decimal('275')))
+        self.assertEqual(m.qty, Decimal('1100'))             # no Ups / sheet: 1000 copies + 10 %
+        page = self.client.get(reverse('erp:requirement_entry', args=[self.cards[0].pk])).content.decode()
+        self.assertNotIn('Ups / sheet', page)
+        self.assertNotIn('Particulars', page)
         page = self.client.get(reverse('erp:requirement_entry', args=[self.cards[0].pk])).content.decode()
         for text in ('Material requirement entry', 'Requirement summary', self.item.description):
             self.assertIn(text, page)
         # no qty and no copies / ups -> error
-        r = self._req(self.cards[1], [{'item': self.item.pk, 'copies': '', 'ups': '', 'qty': ''}])
+        r = self._req(self.cards[1], [{'item': self.item.pk, 'copies': '', 'qty': ''}])
         self.assertEqual(r.status_code, 200)
         self.assertFalse(self.cards[1].materials.exists())
+
+    def test_requirement_rows_fetched(self):
+        """Copies come from the job card; a repeat job gets the last same-job card's rows."""
+        a, b = self.cards
+        url = reverse('erp:requirement_entry', args=[a.pk])
+        form = self.client.get(url).context['formset'].forms[0]
+        self.assertEqual(form.initial.get('copies'), 1000)
+        # a row with only the fetched copies is skipped, not an error
+        r = self._req(a, [{'copies': '1000', 'item': '', 'qty': ''}])
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(a.materials.exists())
+        self._req(a, [{'item': self.item.pk, 'copies': '1000', 'waste_pct': '10'}])
+        b.job = a.job
+        b.save()
+        page = self.client.get(reverse('erp:requirement_entry', args=[b.pk]))
+        rows = page.context['formset'].forms
+        self.assertEqual((rows[0].initial['item'], rows[0].initial['waste_pct'], rows[0].initial['copies']),
+                         (self.item.pk, '10', 1000))
+        self.assertContains(page, 'Rows filled from the last job')
+        self.assertContains(page, 'data-copies="1000"')
 
     def test_issue_several_cards_part_and_excess(self):
         from ..models import MaterialIssue, StockMovement
@@ -528,17 +665,19 @@ class MaterialRequirementIssueTests(TestCase):
         r = self.client.post(url, {'cards': f'{a.pk},{b.pk}', f'qty_{ma.pk}': '60', f'qty_{mb.pk}': '55'})
         self.assertRedirects(r, reverse('erp:issue_desk'))
         issue = MaterialIssue.objects.get()
+        self.assertContains(self.client.get(reverse('erp:material_issues')), issue.issue_no)
+        self.assertNotContains(self.client.get(reverse('erp:issue_desk')), issue.issue_no)
         self.assertTrue(issue.issue_no.startswith('MIS-'))
         self.assertEqual(issue.lines.count(), 2)
         self.assertEqual(stock_now(self.item), before - 115)
         ma.refresh_from_db(); mb.refresh_from_db()
         self.assertEqual((ma.balance, mb.balance, mb.excess), (Decimal('40'), 0, Decimal('5')))
         a.refresh_from_db(); b.refresh_from_db()
-        self.assertEqual((a.stage, b.stage), (JobCard.INWARD, JobCard.ISSUE))   # b fully given -> to approve
+        self.assertEqual((a.stage, b.stage), (JobCard.INWARD, JobCard.DESIGNING))   # b fully given -> Designer
         # rest of a
         self.client.post(url, {'cards': f'{a.pk}', f'qty_{ma.pk}': '40'})
         a.refresh_from_db()
-        self.assertEqual(a.stage, JobCard.ISSUE)
+        self.assertEqual(a.stage, JobCard.DESIGNING)
         # undo the first issue -> stock back, cards wait again
         self.client.post(reverse('erp:material_issue_delete', args=[issue.pk]))
         self.assertEqual(stock_now(self.item), before - 40)

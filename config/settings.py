@@ -64,6 +64,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'erp.context_processors.erp_header',  # name, role, quote bell for the ERP header
+                'erp.context_processors.erp_breadcrumbs',  # Dashboard > menu > list trail above each page title
             ],
         },
     },

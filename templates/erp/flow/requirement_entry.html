@@ -6,7 +6,7 @@
 {% block subheading %}{{ card.card_no }} · {{ card.customer.name }} · {{ card.job }}{% endblock %}
 
 {% block content %}
-<form method="post" class="mr-sheet" id="reqForm" novalidate>
+<form method="post" class="mr-sheet" id="reqForm" data-copies="{{ card.planned_qty|default:'' }}" novalidate>
     {% csrf_token %}
     {{ formset.management_form }}
     {% if formset.non_form_errors %}<div class="msg msg-error">{{ formset.non_form_errors }}</div>{% endif %}
@@ -16,7 +16,7 @@
     <section class="panel mr-head">
         <div class="mr-top">
             <label class="mr-pick"><span>Job card no. <span class="req">*</span></span>
-                <select data-go-card aria-label="Job card">
+                <select data-go-card aria-label="Job card" class="mr-card-pick">
                     {% for c in cards_open %}<option value="{% url 'erp:requirement_entry' c.pk %}" {% if c.pk == card.pk %}selected{% endif %}>{{ c.card_no }} · {{ c.customer.name }} · {{ c.job }}</option>{% endfor %}
                     {% if card not in cards_open %}<option value="" selected>{{ card.card_no }}</option>{% endif %}
                 </select>
@@ -39,9 +39,10 @@
     </section>
 
     <section class="panel mr-body">
+        {% if fetched_from %}<div class="mr-fetched">Rows filled from the last job of “{{ card.job }}”: <a href="{% url 'erp:requirement_entry' fetched_from.pk %}">{{ fetched_from.card_no }}</a>. Change or ✕ any row, then save.</div>{% endif %}
         <div class="table-wrap">
         <table class="table mr-table" id="reqTable">
-            <thead><tr><th class="jc-sno">S.No</th><th>Particulars</th><th class="mr-mat">Material <span class="req">*</span></th><th class="num">Copies</th><th class="num">Ups / sheet</th><th class="num">Wastage %</th><th class="num">Total req</th><th class="num">Issued</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th class="jc-sno">S.No</th><th class="mr-mat">Material <span class="req">*</span></th><th class="num">Copies</th><th class="num">Wastage %</th><th class="num">Total req</th><th class="num">Issued</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
             {% for f in formset.forms %}
                 {% include 'erp/flow/_req_row.html' with f=f n=forloop.counter %}

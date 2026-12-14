@@ -398,7 +398,24 @@ class JobOrder(models.Model):
     job_kind = models.ForeignKey('erp.JobType', on_delete=models.PROTECT, null=True, blank=True,
                                  related_name='jobs', verbose_name='Job type',
                                  help_text='Its job cards skip the desks marked Inactive for this job type')
+    # Same as on the job card: "Move to job card" carries them over
+    processing_type = models.CharField('Processing type', max_length=10, blank=True, default='with',
+                                       choices=[('with', 'With material'), ('without', 'Without material')])
+    plate_type = models.CharField('Plate', max_length=10, blank=True,
+                                  choices=[('new', 'New plate'), ('old', 'Existing plate')])
     job = models.CharField('Job', max_length=200)  # the item's name (kept as text for lists, bills and old jobs)
+    # The job card's boxes, so a quotation carries everything to its job card
+    colour = models.CharField(max_length=60, blank=True)
+    paper_size = models.CharField('Paper size', max_length=10, blank=True,
+                                  choices=[('dummy', 'Dummy'), ('crown', 'Crown'), ('d_crown', 'D/Crown'), ('un_size', 'Un size')])
+    sides = models.CharField('Side', max_length=10, blank=True,
+                             choices=[('single', 'Single side'), ('double', 'Double side')])
+    sheets = models.CharField('No. of sheets', max_length=60, blank=True)
+    paper_details = models.TextField('Paper details', blank=True)
+    numbering = models.CharField('Number details', max_length=10, blank=True,
+                                 choices=[('bind', 'Bind'), ('attai', 'Attai card'), ('pad', 'Pad')])
+    binding_works = models.JSONField('Binding works', default=list, blank=True)
+    binding_note = models.CharField('Binding notes', max_length=200, blank=True)
     size = models.CharField(max_length=60, blank=True)
     paper = models.CharField(max_length=80, blank=True)
     gsm = models.PositiveSmallIntegerField('GSM', null=True, blank=True)

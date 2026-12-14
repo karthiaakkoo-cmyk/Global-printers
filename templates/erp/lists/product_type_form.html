@@ -1,0 +1,54 @@
+{% extends 'erp/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block subheading %}{{ m.title }} · {{ m.hint }}{% endblock %}
+
+{% block content %}
+{# Product type: name / status, its job types, which job card boxes it shows and its default work order.
+   The job card layout is in its own menu: Master > Job card layout. #}
+<section class="item-sheet">
+    <form method="post" class="item-grid" novalidate>
+        {% csrf_token %}
+        {% if form.errors %}<div class="msg msg-error">Please check the fields marked in red.</div>{% endif %}
+        {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="lead-sec pt-basic">
+            <h3 class="sec-head">Product type</h3>
+            <div class="form-grid">
+                {% include 'erp/partials/field.html' with field=form.name %}
+                {% include 'erp/partials/field.html' with field=form.is_active %}
+                {% include 'erp/partials/field.html' with field=form.description %}
+                {% include 'erp/partials/field.html' with field=form.job_types %}
+            </div>
+        </div>
+
+        <div class="lead-sec pt-boxes">
+            <h3 class="sec-head">Job card boxes</h3>
+            <div class="form-grid">
+                {% include 'erp/partials/field.html' with field=form.jc_paper %}
+                {% include 'erp/partials/field.html' with field=form.jc_materials %}
+                {% include 'erp/partials/field.html' with field=form.jc_plates %}
+                {% include 'erp/partials/field.html' with field=form.jc_binding %}
+                {% include 'erp/partials/field.html' with field=form.jc_paper_form %}
+                {% include 'erp/partials/field.html' with field=form.jc_cover_form %}
+                {% include 'erp/partials/field.html' with field=form.jc_cut_size %}
+                {% include 'erp/partials/field.html' with field=form.jc_route %}
+            </div>
+        </div>
+
+        <div class="lead-sec pt-route">
+            <h3 class="sec-head">Default work order</h3>
+            {% include 'erp/partials/field.html' with field=form.route_default %}
+        </div>
+
+        {% if obj and used %}<p class="muted small keep op-used">Used on {{ used }} {{ m.used_label }}.</p>{% endif %}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-accent">Save {{ m.one }}</button>
+            {% if not obj %}<button type="submit" name="add_another" value="1" class="btn btn-primary">Save and add another</button>{% endif %}
+            <a href="{% url 'erp:master_list' m.slug %}" class="btn btn-ghost">Cancel</a>
+            {% if obj %}<a href="{% url 'erp:master_delete' m.slug obj.pk %}" class="btn btn-ghost danger-text">Delete</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

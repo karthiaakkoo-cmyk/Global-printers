@@ -43,14 +43,15 @@
         <table class="table sheet dk-table">
             <thead>
                 <tr>
-                    <th>Job card</th><th>Needed by</th><th>Job</th><th>Customer</th><th class="num">Qty</th><th>Colour / size</th>
-                    <th>Design status</th><th>Designer</th><th>Proof</th><th></th>
+                    <th class="num">S.No</th><th>Job card</th><th>Needed by</th><th>Job</th><th>Customer</th><th class="num">Qty</th><th>Colour / size</th>
+                    <th class="num">Plates</th><th>Design status</th><th>Designer</th><th>Proof</th><th></th>
                 </tr>
             </thead>
             <tbody>
             {% for c in page %}
                 {% if c.stage == 'designing' %}
                 <tr class="clickable{% if c.late %} row-late{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td class="num muted">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
                     <td>{% if c.needed_by %}<span class="dk-due{% if c.late %} is-late{% elif c.due_today %} is-today{% endif %}">{% if c.late %}Late · {% elif c.due_today %}Today · {% endif %}{{ c.needed_by|date:"d-m-Y" }}</span>{% else %}—{% endif %}</td>
                     <td>{{ c.job }}{% if c.notes %}<small class="dk-sub" title="{{ c.notes }}">{{ c.notes|truncatechars:40 }}</small>{% endif %}</td>
@@ -58,6 +59,9 @@
                     <td class="num">{{ c.planned_qty|inr:0 }}</td>
                     <td>{{ c.colour|default:"" }}{% if c.colour and c.size %} · {% endif %}{{ c.size|default:"" }}{% if not c.colour and not c.size %}—{% endif %}</td>
                     {% if can_edit %}
+                    <td>
+                        <input type="number" name="plates" form="ds-{{ c.pk }}" class="dk-in dk-plates" min="0" step="1" value="{{ c.plates|default_if_none:'' }}" placeholder="{{ c.suggested_plates|default:'Qty' }}" aria-label="No. of plates for {{ c.card_no }}">
+                    </td>
                     <td>
                         <select name="design_status" form="ds-{{ c.pk }}" class="dk-in dk-pick dk-d-{{ c.design_status }}" aria-label="Design status of {{ c.card_no }}" data-no-search>
                             {% for code, label in design_statuses %}<option value="{{ code }}" {% if code == c.design_status %}selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -85,6 +89,7 @@
                         </form>
                     </td>
                     {% else %}
+                    <td class="num">{{ c.plates|default_if_none:"—" }}</td>
                     <td><span class="dk-stage dk-d-{{ c.design_status }}">{{ c.get_design_status_display }}</span></td>
                     <td>{{ c.designer|who }}</td>
                     <td>{% if c.proof %}<a href="{{ c.proof.url }}" target="_blank" rel="noopener">View</a>{% else %}—{% endif %}</td>
@@ -93,12 +98,14 @@
                 </tr>
                 {% else %}
                 <tr class="clickable dk-row-done" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                    <td class="num muted">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
                     <td>{{ c.needed_by|date:"d-m-Y"|default:"—" }}</td>
                     <td>{{ c.job }}</td>
                     <td>{{ c.customer.name }}</td>
                     <td class="num">{{ c.planned_qty|inr:0 }}</td>
                     <td>{{ c.colour|default:"" }}{% if c.colour and c.size %} · {% endif %}{{ c.size|default:"" }}{% if not c.colour and not c.size %}—{% endif %}</td>
+                    <td class="num">{{ c.plates|default_if_none:"—" }}</td>
                     <td><span class="dk-stage dk-d-{{ c.design_status }}">{{ c.get_design_status_display }}</span>
                         <small class="dk-sub">done {{ c.design_done_at|date:"d-m h:i A" }}</small></td>
                     <td>{{ c.designer|default:c.design_by|who }}</td>
@@ -107,7 +114,7 @@
                 </tr>
                 {% endif %}
             {% empty %}
-                <tr><td colspan="10" class="empty">{% if q or f.ds or f.designer or f.show %}Nothing matches these filters.{% else %}Nothing to design now. New job cards come here first.{% endif %}</td></tr>
+                <tr><td colspan="12" class="empty">{% if q or f.ds or f.designer or f.show %}Nothing matches these filters.{% else %}Nothing to design now. New job cards come here first.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

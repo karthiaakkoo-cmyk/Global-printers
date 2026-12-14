@@ -30,7 +30,7 @@
     <div class="table-wrap">
         <table class="table sheet dk-table">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th>
                     <th class="num">Qty</th><th>Sent by</th><th>Received by</th><th>Notes</th><th></th>
                 </tr>
@@ -38,7 +38,7 @@
             <tbody>
             {% for c in page %}
                 {% if c.stage == 'packed' %}
-                <tr class="clickable{% if c.late %} row-late{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                <tr class="clickable{% if c.late %} row-late{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
                     <td><span class="dk-stage dk-s-packed">To deliver</span></td>
                     <td>{% if c.needed_by %}<span class="dk-due{% if c.late %} is-late{% elif c.due_today %} is-today{% endif %}">{% if c.late %}Late · {% elif c.due_today %}Today · {% endif %}{{ c.needed_by|date:"d-m-Y" }}</span>{% else %}—{% endif %}</td>
@@ -67,7 +67,7 @@
                     {% endif %}
                 </tr>
                 {% else %}
-                <tr class="clickable dk-row-done" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                <tr class="clickable dk-row-done" data-href="{% url 'erp:jobcard_detail' c.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
                     <td><span class="dk-stage dk-s-delivered">Delivered</span>
                         <small class="dk-sub"><a href="{% url 'erp:delivery_challan' c.pk %}" target="_blank" rel="noopener">{{ c.dc_no }}</a> · {{ c.delivered_at|date:"d-m h:i A" }}</small></td>
@@ -89,7 +89,7 @@
                 </tr>
                 {% endif %}
             {% empty %}
-                <tr><td colspan="10" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to deliver. Jobs come here when packing is Done.{% endif %}</td></tr>
+                <tr><td colspan="11" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to deliver. Jobs come here when packing is Done.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

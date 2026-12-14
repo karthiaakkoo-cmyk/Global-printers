@@ -9,6 +9,7 @@ from django.utils import timezone
 from .base import ZERO, _NamedList
 from .core import BusinessSettings, Customer, JobOrder
 from .outsource import DESIGN_TYPES, MAX_DESIGN_MB
+from .products import COVER_STEPS, route_steps
 
 
 # --------------------------------------------------------------------------
@@ -47,6 +48,9 @@ class Machine(_NamedList):
     # ---- what it can do ----
     colours = models.PositiveSmallIntegerField('Colours (print units)', null=True, blank=True,
                                                help_text='4 for multicolour, 1 for single colour')
+    PLATE_KINDS = [('plate', 'Plate only'), ('polymaster', 'Polymaster only'), ('both', 'Plate and Polymaster')]
+    plate_kinds = models.CharField('Prints from', max_length=12, choices=PLATE_KINDS, blank=True,
+                                   help_text='e.g. AB Dick: Plate and Polymaster. Blank = not asked')
     coating_unit = models.BooleanField('Water coat unit', default=False,
                                        help_text='Tick if it can water coat in the same run')
     max_sheet_size = models.CharField('Max sheet size', max_length=30, blank=True, help_text='e.g. 20 x 30')
@@ -67,6 +71,15 @@ class Machine(_NamedList):
 
     class Meta(_NamedList.Meta):
         pass
+
+    def misfit(self, print_colour, plate_kind):
+        """Why this machine does not suit a job ('' = it suits): too few colours, or the wrong plate kind."""
+        need = JobCard.COLOURS_NEEDED.get(print_colour or '', 0)
+        if self.colours and need > self.colours:
+            return f'{self.colours} colour only'
+        if plate_kind and self.plate_kinds and self.plate_kinds not in (plate_kind, 'both'):
+            return f'{self.get_plate_kinds_display()}'
+        return ''
 
     def save(self, *args, **kwargs):
         if not self.code:
@@ -191,6 +204,10 @@ class JobCard(models.Model):
     JOB_TYPES = [('new', 'New job'), ('reprint', 'Reprint job')]
     PLATE_TYPES = [('new', 'New plate / master'), ('old', 'Existing plate / master')]
     NUMBERING = [('bind', 'Bind'), ('attai', 'Attai card'), ('pad', 'Pad')]
+    PRINT_COLOURS = [('multi', 'Multi colour'), ('double', 'Double colour'), ('single', 'Single colour'),
+                     ('none', 'Without print')]
+    PLATE_KINDS = [('plate', 'Plate'), ('polymaster', 'Polymaster')]   # e.g. AB Dick prints from either
+    COLOURS_NEEDED = {'single': 1, 'double': 2, 'multi': 4}           # print units a job needs (and plates per side)   # Cover Job Order Form
 
     number = models.PositiveIntegerField(unique=True, editable=False)
     card_no = models.CharField('Job card no.', max_length=20, unique=True, editable=False)
@@ -228,6 +245,7 @@ class JobCard(models.Model):
     matter = models.CharField('Matter', max_length=10, choices=MATTERS, blank=True)
     job_type = models.CharField('New / reprint', max_length=10, choices=JOB_TYPES, blank=True)
     plate_type = models.CharField('Plate / master', max_length=10, choices=PLATE_TYPES, blank=True)
+    plate_kind = models.CharField('Plate kind', max_length=12, choices=PLATE_KINDS, blank=True)
     plates = models.PositiveSmallIntegerField('No. of plates / master', null=True, blank=True)
     attachment = models.FileField('Attachment', upload_to='jobcards/', blank=True,
                                   validators=[FileExtensionValidator(DESIGN_TYPES)],
@@ -245,6 +263,17 @@ class JobCard(models.Model):
     copy_4 = models.CharField('4th copy', max_length=40, blank=True)
     binding_set = models.CharField('Set', max_length=40, blank=True, help_text='e.g. 50 x 2')
     numbering = models.CharField('Number details', max_length=10, choices=NUMBERING, blank=True)
+    print_colour = models.CharField('Print colour', max_length=10, choices=PRINT_COLOURS, blank=True)
+    # Cover job card: size and paper -> covers per sheet, sheets needed and die size (Master > Cover sizes)
+    cover_size = models.ForeignKey('erp.CoverSize', on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name='job_cards', verbose_name='Cover size')
+    cover_paper = models.ForeignKey('erp.CoverPaper', on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name='job_cards', verbose_name='Cover paper')
+    cut_size = models.ForeignKey('erp.CutSize', on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name='job_cards', verbose_name='Cutting size')
+    # Cover "Work order": departments in order (e.g. 'cut,diecut,design,print,making'), and the step it is on now
+    route = models.CharField('Work order', max_length=60, blank=True)
+    route_pos = models.PositiveSmallIntegerField('Work order step', default=0)
     total_amount = models.DecimalField('Total amount ₹', max_digits=12, decimal_places=2, default=ZERO)
     advance = models.DecimalField('Advance ₹', max_digits=12, decimal_places=2, default=ZERO)
 
@@ -257,10 +286,17 @@ class JobCard(models.Model):
         'designing', 'ready', 'printing', 'printed', 'cutting', 'cut', 'binding', 'finished', 'packing', 'packed',
         'delivered')
     INWARD, ISSUE, DESIGNED = 'inward', 'issue', 'designed'
+    PRECUT, PRECUTTING = 'precut', 'precutting'          # cutting before printing (job card tick "Before printing")
+    DIECUT, DIECUTTING = 'diecut', 'diecutting'          # die cutting after printing (job card tick "Die cutting")
+    MAKE, MAKING = 'make', 'making'                      # Cover making (work order step "Cover making")
     STAGES = [(INWARD, 'Waiting for material'), (ISSUE, 'Material issued, waiting approval'),
-              (DESIGNING, 'Designing'), (DESIGNED, 'Design approved, send to printing'), (READY, 'Ready to print'), (PRINTING, 'Printing'),
-              (PRINTED, 'Printed, waiting for cutting'), (CUTTING, 'Cutting'),
+              (DESIGNING, 'Designing'), (DESIGNED, 'Design approved, send to printing'),
+              (PRECUT, 'Waiting for cutting before printing'), (PRECUTTING, 'Cutting before printing'),
+              (READY, 'Ready to print'), (PRINTING, 'Printing'),
+              (PRINTED, 'Printed, waiting for cutting'),
+              (DIECUT, 'Waiting for die cutting'), (DIECUTTING, 'Die cutting'), (CUTTING, 'Cutting'),
               (CUT, 'Cut, waiting for binding'), (BINDING, 'Binding'),
+              (MAKE, 'Waiting for cover making'), (MAKING, 'Cover making'),
               (FINISHED, 'Finished, waiting for packing'),
               (PACKING, 'Packing'), (PACKED, 'Packed, waiting for delivery'), (DELIVERED, 'Delivered')]
     stage = models.CharField('Stage', max_length=10, choices=STAGES, default=DESIGNING)
@@ -292,7 +328,36 @@ class JobCard(models.Model):
     print_run_since = models.DateTimeField('Running since', null=True, blank=True)
     hold_reason = models.CharField('Hold remarks', max_length=200, blank=True,
                                    help_text='Why printing is on hold, e.g. paper not come, machine repair')
-    # ---- Cutting screen: Printed -> Cutting -> Cut (or "No cutting" straight to Cut) ----
+    # ---- Cutting screen, 2 tabs ----
+    # Before printing (cut_before ticked): Design approved -> "Send to printing" -> Precut -> Precutting -> Ready to print
+    # After printing  (cut_after ticked):  Printed -> Cutting -> Cut (or "No cutting" straight to Cut)
+    cut_before = models.BooleanField('Cutting before printing', default=False,
+                                     help_text='Sheets are cut to size first, then printed')
+    cut_after = models.BooleanField('Cutting after printing', default=True,
+                                    help_text='Untick when the printed job needs no cutting')
+    pre_cut_note = models.CharField('Cutting notes (before printing)', max_length=200, blank=True)
+    pre_cut_by = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+', verbose_name='Cut before printing by')
+    pre_cut_started_at = models.DateTimeField('Cutting before printing started', null=True, blank=True)
+    pre_cut_at = models.DateTimeField('Cutting before printing done on', null=True, blank=True)
+    pre_cut_qty = models.PositiveIntegerField('Cut qty (before printing)', null=True, blank=True,
+                                              help_text='Sheets after cutting, ready for the press')
+    # Die cutting (e.g. Cover): Printed -> Diecut -> Diecutting -> Cut (Binding), in place of the After printing cutting
+    die_cut = models.BooleanField('Die cutting', default=False,
+                                  help_text='Printed sheets go to die cutting (not the normal cutting), then to binding')
+    die_cut_note = models.CharField('Die cutting notes', max_length=200, blank=True)
+    die_cut_by = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+', verbose_name='Die cut by')
+    die_cut_started_at = models.DateTimeField('Die cutting started', null=True, blank=True)
+    die_cut_at = models.DateTimeField('Die cutting done on', null=True, blank=True)
+    die_cut_qty = models.PositiveIntegerField('Die cut qty', null=True, blank=True, help_text='Pieces after die cutting')
+    # Cover making (Cover making screen): Make -> Making -> next department / Packing
+    make_note = models.CharField('Cover making notes', max_length=200, blank=True)
+    make_by = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+', verbose_name='Cover made by')
+    make_started_at = models.DateTimeField('Cover making started', null=True, blank=True)
+    make_at = models.DateTimeField('Cover making done on', null=True, blank=True)
+    make_qty = models.PositiveIntegerField('Covers made', null=True, blank=True)
     no_cutting = models.BooleanField('No cutting', default=False)
     cut_note = models.CharField('Cutting notes', max_length=200, blank=True,
                                 help_text='e.g. 1/4 cut, trim 3 sides, 2 up')
@@ -308,7 +373,7 @@ class JobCard(models.Model):
     BINDING_WORKS = [('pad', 'Pad making'), ('book', 'Book binding'), ('numbering', 'Numbering'),
                      ('cutting', 'Cutting / trimming'), ('folding', 'Folding'), ('perforation', 'Perforation'),
                      ('stitching', 'Stitching / pinning'), ('gumming', 'Gumming'), ('lamination', 'Lamination'),
-                     ('other', 'Other'), (NO_BINDING, 'No binding')]
+                     ('cover', 'Cover making'), ('other', 'Other'), (NO_BINDING, 'No binding')]
     binding_work = models.CharField('Binding work', max_length=12, choices=BINDING_WORKS, blank=True)   # 'none' = No binding
     binding_works = models.JSONField('Binding works', default=list, blank=True,
                                     help_text='All the work this job needs, e.g. numbering + perforation + book binding')
@@ -416,6 +481,29 @@ class JobCard(models.Model):
     def works_display_list(self):
         return [w for w in self.works_display.split(', ') if w]
 
+    @property
+    def cover_ups(self):
+        """Cover job card: covers one sheet gives for the picked size and paper (e.g. 8 for 1/8)."""
+        return self.cover_size.ups_for(self.cover_paper) if self.cover_size_id else None
+
+    @property
+    def cover_sheets(self):
+        """Sheets needed for the copies: copies / covers per sheet, rounded up."""
+        ups = self.cover_ups
+        return -(-int(self.planned_qty or 0) // ups) if ups and self.planned_qty else None
+
+    @property
+    def cut_sheets(self):
+        """Full sheets to cut for the copies with the job card's cutting size (1/8 -> copies / 8, rounded up)."""
+        if not (self.cut_size_id and self.cut_size.ups and self.planned_qty):
+            return None
+        return -(-int(self.planned_qty) // self.cut_size.ups)
+
+    @property
+    def cover_sheet_name(self):
+        from .products import CoverPaper
+        return dict(CoverPaper.SHEETS).get(self.cover_paper.sheet, '') if self.cover_paper_id else ''
+
     def give_dc_no(self):
         """Next free D/C number: DC-0001, DC-0002 ..."""
         last = JobCard.objects.exclude(dc_number=None).order_by('-dc_number').values_list('dc_number', flat=True).first()
@@ -423,7 +511,8 @@ class JobCard(models.Model):
         self.dc_no = f'{self.DC_PREFIX}{self.dc_number:04d}'
 
     # Job type: a desk that is Inactive for the card's job type is skipped (its waiting stage -> its done stage)
-    STAGE_ORDER = [INWARD, ISSUE, DESIGNING, DESIGNED, READY, PRINTING, PRINTED, CUTTING, CUT, BINDING, FINISHED, PACKING, PACKED,
+    STAGE_ORDER = [INWARD, ISSUE, DESIGNING, DESIGNED, PRECUT, PRECUTTING, READY, PRINTING, PRINTED, DIECUT, DIECUTTING,
+                   CUTTING, CUT, BINDING, MAKE, MAKING, FINISHED, PACKING, PACKED,
                    DELIVERED]
     SKIP_DESK = {DESIGNING: ('design', DESIGNED), READY: ('printing', PRINTED), PRINTED: ('cutting', CUT),
                  CUT: ('binding', FINISHED), FINISHED: ('packing', PACKED)}
@@ -432,12 +521,28 @@ class JobCard(models.Model):
         super().__init__(*args, **kwargs)
         self._orig_stage = self.__dict__.get('stage')
         self._orig_job_type = self.__dict__.get('job_kind_id')
+        self._orig_route = self.__dict__.get('route')
 
     def skip_off_desks(self):
         """Move past the desks this job type does not use. Returns the changed field names."""
         changed = set()
         job_type = self.job_kind if self.job_kind_id else None
-        while job_type and self.stage in self.SKIP_DESK and not getattr(job_type, self.SKIP_DESK[self.stage][0]):
+        while True:
+            # The job card's own Cutting ticks: no cutting before / after printing -> that queue is skipped
+            if self.stage == self.PRECUT and not self.cut_before:
+                self.stage = self.READY
+                changed.add('stage')
+                continue
+            if self.stage == self.PRINTED and self.die_cut:           # Cover: die cutting, not the normal cutting
+                self.stage = self.DIECUT
+                changed.add('stage')
+                continue
+            if self.stage == self.PRINTED and not self.cut_after:
+                self.stage, self.no_cutting = self.CUT, True
+                changed |= {'stage', 'no_cutting'}
+                continue
+            if not (job_type and self.stage in self.SKIP_DESK and not getattr(job_type, self.SKIP_DESK[self.stage][0])):
+                break
             if self.stage == self.DESIGNING and self.design_status not in self.DESIGN_OK:
                 self.design_status = self.D_APPROVED
                 changed.add('design_status')
@@ -454,6 +559,85 @@ class JobCard(models.Model):
             changed.add('stage')
         return changed
 
+    # Cover "Work order": each department step = (its waiting stage, the stages it is on that desk, the stage its
+    # Done gives). Cutting before printing uses the Cutting screen's "Before printing" tab, after it "After printing".
+    ROUTE_STAGES = {'design': (DESIGNING, (DESIGNING,), DESIGNED),
+                    'print': (READY, (READY, PRINTING), PRINTED),
+                    'cut_pre': (PRECUT, (PRECUT, PRECUTTING), READY),
+                    'cut_post': (PRINTED, (PRINTED, CUTTING), CUT),
+                    'diecut': (DIECUT, (DIECUT, DIECUTTING), CUT),
+                    'making': (MAKE, (MAKE, MAKING), FINISHED)}
+    ROUTE_END = (FINISHED, PACKING, PACKED, DELIVERED)
+    ROUTE_RUNNING = (PRINTING, PRECUTTING, CUTTING, DIECUTTING, BINDING, MAKING)
+
+    @property
+    def route_list(self):
+        """Work order codes, e.g. ['cut', 'diecut', 'design', 'print', 'making'] ([] = the normal flow)."""
+        return route_steps(self.route)
+
+    def _route_defs(self):
+        steps, out = self.route_list, []
+        for i, code in enumerate(steps):
+            if code == 'cut':
+                code = 'cut_post' if 'print' in steps[:i] else 'cut_pre'
+            out.append(self.ROUTE_STAGES[code])
+        return out
+
+    def follow_route(self):
+        """Cover Work order: a step done -> the next department's queue; after the last one -> Packing.
+        A step sent back (e.g. "Back to design") moves the work order back to that step. Returns changed fields."""
+        defs = self._route_defs()
+        if not defs or self.stage in (self.INWARD, self.ISSUE):
+            return set()
+        before = (self.stage, self.route_pos, self.status)
+        pos = min(self.route_pos, len(defs))
+        if (self.pk and self.route != self._orig_route and pos < len(defs)
+                and self.stage not in self.ROUTE_RUNNING + self.ROUTE_END):
+            self.stage = defs[pos][0]                      # Work order changed: the queue of its current department
+        for _ in range(len(defs) + 2):
+            if pos < len(defs):
+                wait, on, done = defs[pos]
+                if self.stage in on:
+                    break
+                if self.stage == done:                    # this department is done: on to the next one
+                    pos += 1
+                    if pos < len(defs):
+                        self.stage = defs[pos][0]
+                    continue
+            if self.stage in self.ROUTE_END:
+                pos = len(defs)
+                break
+            if pos >= len(defs):
+                self.stage = self.FINISHED
+                break
+            back = [j for j in range(pos) if self.stage in defs[j][1]]
+            if back:                                       # sent back to an earlier department
+                pos = back[-1]
+                break
+            self.stage = wait                              # e.g. material ready (Designing) -> first department
+        self.route_pos = pos
+        if pos >= len(defs) and 'print' not in self.route_list and self.status != self.DONE:
+            self.status = self.DONE                        # Without print: nothing to print, the job is done
+        return {f for f, old, new in zip(('stage', 'route_pos', 'status'), before,
+                                         (self.stage, self.route_pos, self.status)) if old != new}
+
+    STAGE_DESK = {DESIGNING: 'designing', READY: 'printing', PRECUT: 'cutting', PRINTED: 'cutting',
+                  DIECUT: 'die cutting', CUT: 'binding', MAKE: 'cover making', FINISHED: 'packing'}
+
+    @property
+    def next_desk(self):
+        """Where the card waits now, for messages: 'printing', 'die cutting', 'packing' ..."""
+        return self.STAGE_DESK.get(self.stage, self.get_stage_display().lower())
+
+    @property
+    def route_chips(self):
+        """Work order for the job card pages: [(label, 'done' / 'now' / 'todo')]."""
+        labels, steps = dict(COVER_STEPS), self.route_list
+        pos = len(steps) if self.stage in self.ROUTE_END else self.route_pos
+        started = self.stage not in (self.INWARD, self.ISSUE)
+        return [(labels[c], 'done' if i < pos else ('now' if i == pos and started else 'todo'))
+                for i, c in enumerate(steps)]
+
     def pending_materials(self):
         """Materials needed with something still to issue (only a saved card has any)."""
         if not self.pk:
@@ -468,15 +652,36 @@ class JobCard(models.Model):
 
     def flow_gates(self):
         """Material gates. Returns the changed field names.
-          - With material, waiting for material: requirement entered and fully issued -> Material issued,
-            waiting approval (and back when an issue is undone). Approve (Inward page) -> Designing.
-          - Without material: the customer inward approval sends it to Designing."""
-        before = self.stage
-        if self.stage == self.INWARD and self.processing_type == self.WITH_MATERIAL and not self.waiting_for_issue():
-            self.stage = self.ISSUE
-        elif self.stage == self.ISSUE and self.waiting_for_issue() is not False:
+          - With material: requirement entered and fully issued -> Designing (issuing is the approval);
+            an issue undone before the design starts -> back to waiting for material.
+          - Without material: an approved inward mapping (Inward mapping -> Mapping approval) -> Designing."""
+        before, changed = self.stage, set()
+        with_material = self.processing_type == self.WITH_MATERIAL
+        if self.stage in (self.INWARD, self.ISSUE) and with_material and not self.waiting_for_issue():
+            self.stage = self.DESIGNING
+            if not self.material_ok_at:
+                self.material_ok_at = timezone.now()
+                changed.add('material_ok_at')
+        elif self.stage == self.ISSUE:                         # old "waiting approval" step
             self.stage = self.INWARD
-        return {'stage'} if self.stage != before else set()
+        elif (self.stage == self.DESIGNING and with_material and self.design_status == self.D_PENDING
+              and self.pending_materials()):
+            self.stage = self.INWARD
+        elif self.processing_type == self.WITHOUT_MATERIAL and self.pk:
+            # Without material: an approved inward mapping -> Designing (and back when the last one is undone)
+            maps = self.inward_maps.all()
+            approved = maps.filter(approved_at__isnull=False).exists()
+            if self.stage == self.INWARD and approved:
+                self.stage = self.DESIGNING
+                if not self.material_ok_at:
+                    self.material_ok_at = timezone.now()
+                    changed.add('material_ok_at')
+            elif (self.stage == self.DESIGNING and self.design_status == self.D_PENDING and not approved
+                  and maps.exists()):
+                self.stage = self.INWARD
+        if self.stage != before:
+            changed.add('stage')
+        return changed
 
     def approve_material(self, user):
         """Inward page: material issued -> approved -> Designing."""
@@ -484,8 +689,9 @@ class JobCard(models.Model):
         self.save(update_fields=['stage', 'material_ok_by', 'material_ok_at', 'updated_at'])
 
     def send_to_printing(self):
-        """Job cards list: design approved -> Ready to print."""
-        self.stage = self.READY
+        """Job cards list: design approved -> Ready to print, or first to the Cutting screen's "Before printing"
+        tab when the card has "Cutting before printing" ticked."""
+        self.stage = self.PRECUT if self.cut_before else self.READY
         self.save(update_fields=['stage', 'updated_at'])
 
     def _moved_forward(self):
@@ -510,16 +716,23 @@ class JobCard(models.Model):
         changed = set()
         if self._state.adding and self.stage == self.DESIGNING:
             self.stage = self.INWARD          # every new card starts on the Inward page
-        if self._moved_forward():          # going back (e.g. "Back to design") is never skipped
-            changed |= self.skip_off_desks()
-        gates = self.flow_gates()
-        if gates and self._moved_forward():   # e.g. issued -> Ready to print: skip the desks this job type skips
-            gates |= self.skip_off_desks()
-        changed |= gates
+        if self.route_list:                # Cover with a Work order: the departments go in that order
+            changed |= self.follow_route()
+            gates = self.flow_gates()
+            if gates:
+                gates |= self.follow_route()
+            changed |= gates
+        else:
+            if self._moved_forward():          # going back (e.g. "Back to design") is never skipped
+                changed |= self.skip_off_desks()
+            gates = self.flow_gates()
+            if gates and self._moved_forward():   # e.g. issued -> Ready to print: skip the desks this job type skips
+                gates |= self.skip_off_desks()
+            changed |= gates
         if changed and kwargs.get('update_fields') is not None:
             kwargs['update_fields'] = list(dict.fromkeys(list(kwargs['update_fields']) + sorted(changed)))
         super().save(*args, **kwargs)
-        self._orig_stage, self._orig_job_type = self.stage, self.job_kind_id
+        self._orig_stage, self._orig_job_type, self._orig_route = self.stage, self.job_kind_id, self.route
 
     def _past(self, stage):
         order = self.STAGE_ORDER
@@ -528,17 +741,26 @@ class JobCard(models.Model):
     @property
     def material_state(self):
         """Job cards list, Material column: (label, tone)."""
-        if self._past(self.ISSUE):
-            return 'Approved', 'ok'
-        if self.stage == self.ISSUE:
-            return 'Issued, waiting approval', 'wait'
+        done = self._past(self.ISSUE)
         if self.processing_type == self.WITHOUT_MATERIAL:
+            if done:
+                return 'Approved', 'ok'
+            if self.pk and self.inward_maps.exists():
+                return 'Mapped, waiting approval', 'wait'
             return 'Waiting for customer material', 'todo'
-        return 'To issue', 'todo'
+        return ('Issued', 'ok') if done else ('To issue', 'todo')
 
     @property
     def design_state(self):
         """Job cards list, Design column: (label, tone)."""
+        steps = self.route_list
+        if steps:                                  # Cover Work order: design may come after other departments
+            if 'design' not in steps:
+                return 'No design', 'none'
+            if self.stage == self.DESIGNING:
+                return self.get_design_status_display(), 'wait'
+            done = self.stage in self.ROUTE_END or self.route_pos > steps.index('design')
+            return ('Approved', 'ok') if done else ('Not started', 'none')
         if self._past(self.DESIGNING):
             return 'Approved', 'ok'
         if self.stage == self.DESIGNING:
@@ -565,6 +787,17 @@ class JobCard(models.Model):
         return waste_percent(self.good_qty, self.waste_qty)
 
     @property
+    def suggested_plates(self):
+        """Plates / masters the job needs: colours x sides (Double colour, double side = 4). None = can't tell.
+        Multi colour takes the machine's colours, else 4."""
+        colours = self.COLOURS_NEEDED.get(self.print_colour or '')
+        if not colours:
+            return None
+        if self.print_colour == 'multi' and self.machine_id and self.machine.colours:
+            colours = self.machine.colours
+        return colours * (2 if self.sides == 'double' else 1)
+
+    @property
     def output_per_hour(self):
         """Good copies per machine hour."""
         return output_rate(self.good_qty, self.hours)
@@ -572,27 +805,20 @@ class JobCard(models.Model):
 
 class CustomerInward(models.Model):
     """Material the customer brings for a "Without material" job (paper, board ...): the Inward entry.
-    Then it is mapped to the job card and approved; approval sends a waiting card on to Designing."""
-    PENDING, APPROVED = 'pending', 'approved'
-    STATUSES = [(PENDING, 'Waiting for approval'), (APPROVED, 'Approved')]
+    It is then mapped (part or all) to job cards on the Inward mapping page, and each mapping approved."""
     UNIT_SUGGESTIONS = ['sheets', 'reams', 'kg', 'pkt', 'rolls', 'nos']
 
     number = models.PositiveIntegerField(unique=True, editable=False)
     inward_no = models.CharField('Inward no.', max_length=20, unique=True, editable=False)
     date = models.DateField('Date', default=timezone.localdate)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='inwards', verbose_name='Customer')
-    card = models.ForeignKey(JobCard, on_delete=models.SET_NULL, null=True, blank=True, related_name='inwards',
-                             verbose_name='Job card', help_text='Map it to the job card it is for')
+    dc_no = models.CharField('Party DC no.', max_length=40, blank=True)
     material = models.CharField('Material', max_length=150, help_text='e.g. Maplitho 70 gsm 23 x 36')
     qty = models.DecimalField('Qty', max_digits=12, decimal_places=3)
     unit = models.CharField('Unit', max_length=20, default='sheets')
     note = models.CharField('Note', max_length=200, blank=True)
-    status = models.CharField('Status', max_length=10, choices=STATUSES, default=PENDING)
     received_by = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='+', verbose_name='Received by')
-    approved_by = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
-                                    related_name='+', verbose_name='Approved by')
-    approved_at = models.DateTimeField('Approved on', null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -609,25 +835,64 @@ class CustomerInward(models.Model):
             self.inward_no = f'IN-{self.number:04d}'
         super().save(*args, **kwargs)
 
-    def approve(self, user):
-        """Approve (needs a job card): a card waiting for customer material goes on to Designing."""
-        self.status, self.approved_by, self.approved_at = self.APPROVED, user, timezone.now()
-        self.save(update_fields=['status', 'approved_by', 'approved_at'])
-        card = self.card
-        if card and card.stage == JobCard.INWARD:
-            card.stage = JobCard.DESIGNING
-            card.save(update_fields=['stage', 'updated_at'])
+    # Mapped / approved / balance: from annotate() on lists (_mapped, _approved), else counted here
+    @property
+    def mapped_qty(self):
+        if '_mapped' in self.__dict__:
+            return self.__dict__['_mapped'] or ZERO
+        return self.mappings.aggregate(t=models.Sum('qty'))['t'] or ZERO
 
-    def undo_approval(self):
-        """Back to waiting; the card waits again if nothing else of it is approved and design has not started."""
-        self.status, self.approved_by, self.approved_at = self.PENDING, None, None
-        self.save(update_fields=['status', 'approved_by', 'approved_at'])
-        card = self.card
-        if (card and card.stage == JobCard.DESIGNING and card.design_status == JobCard.D_PENDING
-                and card.processing_type == JobCard.WITHOUT_MATERIAL
-                and not card.inwards.filter(status=self.APPROVED).exists()):
-            card.stage = JobCard.INWARD
-            card.save(update_fields=['stage', 'updated_at'])
+    @property
+    def approved_qty(self):
+        if '_approved' in self.__dict__:
+            return self.__dict__['_approved'] or ZERO
+        return self.mappings.filter(approved_at__isnull=False).aggregate(t=models.Sum('qty'))['t'] or ZERO
+
+    @property
+    def balance(self):
+        return max(self.qty - self.mapped_qty, ZERO)
+
+    @classmethod
+    def with_totals(cls, qs=None):
+        qs = cls.objects.all() if qs is None else qs
+        return qs.annotate(_mapped=models.Sum('mappings__qty'),
+                           _approved=models.Sum('mappings__qty', filter=models.Q(mappings__approved_at__isnull=False)))
+
+
+class InwardMapping(models.Model):
+    """Inward mapping: part (or all) of a customer inward given to one job card, then approved.
+    An approved mapping sends a "Without material" card waiting for material on to Designing."""
+    inward = models.ForeignKey(CustomerInward, on_delete=models.CASCADE, related_name='mappings',
+                               verbose_name='Inward')
+    card = models.ForeignKey(JobCard, on_delete=models.CASCADE, related_name='inward_maps', verbose_name='Job card')
+    qty = models.DecimalField('Mapped qty', max_digits=12, decimal_places=3)
+    mapped_by = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name='+', verbose_name='Mapped by')
+    mapped_at = models.DateTimeField('Mapped on', default=timezone.now)
+    approved_by = models.ForeignKey(django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                    blank=True, related_name='+', verbose_name='Approved by')
+    approved_at = models.DateTimeField('Approved on', null=True, blank=True)
+
+    class Meta:
+        ordering = ['-mapped_at', '-pk']
+        verbose_name = 'inward mapping'
+
+    def __str__(self):
+        return f'{self.inward.inward_no} -> {self.card.card_no}: {self.qty}'
+
+    @property
+    def is_approved(self):
+        return self.approved_at is not None
+
+    def approve(self, user):
+        self.approved_by, self.approved_at = user, timezone.now()
+        self.save(update_fields=['approved_by', 'approved_at'])
+        self.card.save(update_fields=['updated_at'])          # the material gate moves the card on
+
+    def undo(self):
+        self.approved_by, self.approved_at = None, None
+        self.save(update_fields=['approved_by', 'approved_at'])
+        self.card.save(update_fields=['updated_at'])
 
 
 class JobMaterial(models.Model):

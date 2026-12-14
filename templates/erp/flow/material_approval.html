@@ -1,0 +1,78 @@
+{% extends 'erp/base.html' %}
+{% load erp_tags %}
+
+{% block title %}Mapping approval{% endblock %}
+{% block heading %}Mapping approval{% endblock %}
+{% block subheading %}Without material jobs: approve the inward mapping and the job card goes to the Designer (With material jobs go on when the material is issued){% endblock %}
+
+{% block content %}
+{% include 'erp/partials/summary_cards.html' with cards=summary %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Unapproved mappings</h2>
+        <div class="head-btns">
+            <a href="{% url 'erp:inward_mapped_list' %}" class="btn btn-ghost btn-sm">✓ Approved list</a>
+            <a href="{% url 'erp:inward_mapping' %}" class="btn btn-ghost btn-sm">← Back to mapping</a>
+        </div>
+    </div>
+    <div class="map-grid">
+        <div class="map-box">
+            <h3 class="map-head map-orange">Customer inward</h3>
+            <div class="table-wrap">
+            <table class="table map-table">
+                <thead><tr><th>#</th><th>Inward no.</th><th>Material</th><th class="num">Total qty</th><th class="num">Mapped</th><th class="num">Balance</th><th class="num">To approve</th></tr></thead>
+                <tbody>
+                {% for i in inwards %}
+                    <tr class="clickable{% if sel and i.pk == sel.pk %} is-picked{% endif %}" data-href="?inward={{ i.pk }}">
+                        <td>{{ forloop.counter }}</td>
+                        <td><a href="?inward={{ i.pk }}"><strong>{{ i.inward_no }}</strong></a><div class="muted small">{{ i.customer.name }}</div></td>
+                        <td>{{ i.material }}</td>
+                        <td class="num">{{ i.qty|floatformat:"-3" }}</td>
+                        <td class="num"><span class="in-pill in-blue">{{ i.mapped_qty|floatformat:"-3" }}</span></td>
+                        <td class="num"><span class="in-pill {% if i.balance %}in-orange{% else %}in-grey{% endif %}">{{ i.balance|floatformat:"-3" }}</span></td>
+                        <td class="num"><span class="in-pill in-red">{{ i.to_approve }}</span></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7" class="empty">Nothing to approve.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+        </div>
+        <div class="map-arrow" aria-hidden="true">⇒</div>
+        <div class="map-box">
+            <h3 class="map-head map-blue">Job card mappings{% if sel %} · {{ sel.inward_no }}{% endif %}</h3>
+            <div class="table-wrap">
+            <table class="table map-table">
+                <thead><tr><th>Job card no.</th><th>Job</th><th class="num">Mapped qty</th><th>Mapped by</th><th>Mapped date &amp; time</th><th></th></tr></thead>
+                <tbody>
+                {% for m in rows %}
+                    <tr>
+                        <td><a href="{% url 'erp:jobcard_detail' m.card_id %}"><strong>{{ m.card.card_no }}</strong></a></td>
+                        <td>{{ m.card.job }}</td>
+                        <td class="num">{{ m.qty|floatformat:"-3" }} <span class="muted small">{{ sel.unit }}</span></td>
+                        <td>{{ m.mapped_by.get_full_name|default:m.mapped_by.username|default:"-" }}</td>
+                        <td class="nowrap">{{ m.mapped_at|date:"d-m-Y H:i" }}</td>
+                        <td class="nowrap">{% if can_edit %}
+                            <form method="post" action="{% url 'erp:mapping_action' m.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <button type="submit" name="action" value="approve" class="btn btn-accent btn-sm">Approve</button>
+                                <button type="submit" name="action" value="delete" class="btn btn-ghost btn-sm danger-text" data-confirm-click="Delete this mapping?">Delete</button>
+                            </form>{% endif %}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="6" class="empty">← Click an inward row on the left to see its job card mappings</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% if can_edit and rows|length > 1 %}
+            <form method="post" action="{% url 'erp:mapping_approve_all' sel.pk %}" class="map-bar">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <span class="muted">{{ rows|length }} mappings of {{ sel.inward_no }}</span>
+                <button type="submit" class="btn btn-accent">Approve all</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}

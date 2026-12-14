@@ -5,6 +5,7 @@ Job Cards register, Machine Board, Job Card A4 print, Production dashboard, Mach
 from decimal import Decimal
 
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -14,7 +15,7 @@ from django.utils.http import urlencode
 
 from ..calc import production, reports
 from ..calc.stock import stock_now
-from ..forms.production import JobCardForm, JobMaterialFormSet
+from ..forms.production import JobCardForm, JobCardLineFormSet, JobMaterialFormSet
 from ..models import BusinessSettings, Customer, JobCard, JobMaterial, Machine, Operator, StockMovement, UserProfile
 from ..phones import phones_visible
 from ..utils import format_inr
@@ -91,11 +92,17 @@ def jobcard_create(request):
     if request.method == 'POST':
         form = JobCardForm(request.POST, request.FILES)
         materials = _material_rows(request)
-        if form.is_valid() and (materials is None or materials.is_valid()):
-            card = form.save()
-            if materials is not None:
-                materials.instance = card
-                materials.save()
+        lines = _line_rows(request)
+        if form.is_valid() and (materials is None or materials.is_valid()) and (not lines.is_bound or lines.is_valid()):
+            with transaction.atomic():
+                card = form.save()
+                if materials is not None:
+                    materials.instance = card
+                    materials.save()
+                more = [f.save_with(card) for f in lines.forms if lines.is_bound and f.has_changed()]   # "+ Add" rows: one card each
+            if more:
+                messages.success(request, 'Job cards ' + ', '.join(c.card_no for c in [card] + more) + ' saved.')
+                return redirect('erp:jobcard_list')
             messages.success(request, f'Job card {card.card_no} saved.')
             if card.materials.exists():      # show the stock check straight away
                 return redirect('erp:jobcard_detail', pk=card.pk)
@@ -115,14 +122,22 @@ def jobcard_create(request):
                                 'gsm': f'{job.gsm} gsm' if job.gsm else '',
                                 'total_amount': job.total.quantize(Decimal('0.01')),
                                 'advance': job.received_amt, 'job_kind': job.job_kind_id,
-                                'product_type': job.product_type_id})
+                                'product_type': job.product_type_id,
+                                'processing_type': job.processing_type or JobCard.WITH_MATERIAL,
+                                'plate_type': job.plate_type, 'colour': job.colour,
+                                'paper_size': job.paper_size, 'sides': job.sides, 'sheets': job.sheets,
+                                'numbering': job.numbering, 'binding_works': job.binding_works or [],
+                                'binding_note': job.binding_note})
+                if job.paper_details:
+                    initial['paper_details'] = (f'{job.paper} - ' if job.paper else '') + job.paper_details
         form = JobCardForm(initial=initial)
         materials = JobMaterialFormSet(prefix='mat')
+        lines = _line_rows(request)
     last = JobCard.objects.order_by('-number').values_list('number', flat=True).first()
     next_no = f'{settings.jobcard_prefix}{(last or 0) + 1:04d}'      # shown on the form; given on save
     return render(request, 'erp/production/jobcard_form.html', {'form': form, 'title': 'New job card',
                                                                 'materials': materials, 'phones': _customer_phones(),
-                                                                'next_no': next_no})
+                                                                'next_no': next_no, 'lines': lines})
 
 
 def _material_rows(request, card=None):
@@ -132,6 +147,13 @@ def _material_rows(request, card=None):
     if 'mat-TOTAL_FORMS' not in request.POST:
         return None
     return JobMaterialFormSet(request.POST, instance=card, prefix='mat')
+
+
+def _line_rows(request):
+    """"+ Add" rows of the Paper details table on a new job card: each filled row is one more job card."""
+    if request.method == 'POST' and 'line-TOTAL_FORMS' in request.POST:
+        return JobCardLineFormSet(request.POST, request.FILES, prefix='line', queryset=JobCard.objects.none())
+    return JobCardLineFormSet(prefix='line', queryset=JobCard.objects.none())
 
 
 def _customer_phones():
@@ -245,12 +267,12 @@ def jobcard_material(request, pk, mid):
     elif action == 'undo' and m.issue_id:
         m.issue.delete()          # stock comes back; the row is "not issued" again
         messages.success(request, f'{name}: issue undone, stock is back.')
-    # With material: all issued -> waiting approval on the Inward page (and back when an issue is undone)
+    # With material: all issued -> Designing (and back to waiting when an issue is undone)
     stage = card.stage
     card.refresh_from_db()
     card.save(update_fields=['updated_at'])
-    if card.stage != stage and card.stage == JobCard.ISSUE:
-        messages.success(request, f'{card.card_no}: all material issued, approve it on the Inward page.')
+    if card.stage != stage and card.stage == JobCard.DESIGNING:
+        messages.success(request, f'{card.card_no}: all material issued, sent to the Designer.')
     url = request.POST.get('next', '')
     return redirect(url if url.startswith('/') and not url.startswith('//') else reverse('erp:jobcard_detail', args=[pk]))
 
@@ -265,7 +287,8 @@ def jobcard_send_printing(request, pk):
         messages.error(request, f'{card.card_no}: design is not approved yet ({card.get_stage_display()}).')
     else:
         card.send_to_printing()
-        messages.success(request, f'{card.card_no}: sent to Printing.')
+        messages.success(request, f'{card.card_no}: sent to Cutting (before printing); printing comes next.'
+                         if card.stage == JobCard.PRECUT else f'{card.card_no}: sent to Printing.')
     next_url = request.POST.get('next', '')
     return redirect(next_url if next_url.startswith('/') and not next_url.startswith('//') else 'erp:jobcard_list')
 
@@ -308,8 +331,8 @@ def jobcard_status(request, pk):
                 fields.append('hours')
         fields += ['print_secs', 'print_run_since']
     card.status = new_status
-    if new_status == JobCard.DONE and card.stage in (JobCard.DESIGNING, JobCard.DESIGNED, JobCard.READY,
-                                                     JobCard.PRINTING):   # printed: to Cutting
+    if new_status == JobCard.DONE and card.stage in (JobCard.DESIGNING, JobCard.DESIGNED, JobCard.PRECUT,
+                                                     JobCard.PRECUTTING, JobCard.READY, JobCard.PRINTING):   # printed: to Cutting
         card.stage = JobCard.PRINTED
         card.printed_at = card.printed_at or timezone.now()
         fields += ['stage', 'printed_at']
@@ -324,7 +347,8 @@ def jobcard_status(request, pk):
 
 @staff_required
 def jobcard_print(request, pk):
-    card = get_object_or_404(JobCard.objects.select_related('customer', 'machine', 'operator', 'job_order'), pk=pk)
+    card = get_object_or_404(JobCard.objects.select_related('customer', 'machine', 'operator', 'job_order', 'product_type'),
+                             pk=pk)
     return render(request, 'erp/print/jobcard.html', {'card': card, 'biz': BusinessSettings.load()})
 
 

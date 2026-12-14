@@ -21,10 +21,10 @@
     </form>
     <div class="table-wrap">
         <table class="table">
-            <thead><tr><th>Card no.</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>D/C no.</th><th>Delivered</th><th class="num">Total ₹</th><th>Quotation</th>{% if show == 'billed' %}<th>Bill no.</th><th>Billed</th>{% endif %}<th></th></tr></thead>
+            <thead><tr><th class="num">S.No</th><th>Card no.</th><th>Customer</th><th>Job</th><th class="num">Copies</th><th>D/C no.</th><th>Delivered</th><th class="num">Total ₹</th><th>Quotation</th>{% if show == 'billed' %}<th>Bill no.</th><th>Billed</th>{% endif %}<th></th></tr></thead>
             <tbody>
             {% for c in page %}
-                <tr>
+                <tr><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
                     <td>{{ c.customer.name }}</td>
                     <td>{{ c.job }}</td>
@@ -45,7 +45,7 @@
                     </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="11" class="empty">{% if show == 'billed' %}No billed jobs yet{% else %}Nothing to bill{% endif %}{% if q %} for this search{% endif %}.</td></tr>
+                <tr><td colspan="12" class="empty">{% if show == 'billed' %}No billed jobs yet{% else %}Nothing to bill{% endif %}{% if q %} for this search{% endif %}.</td></tr>
             {% endfor %}
             </tbody>
         </table>

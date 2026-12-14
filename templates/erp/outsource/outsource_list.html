@@ -42,7 +42,7 @@
     <div class="table-wrap">
         <table class="table sheet">
             <thead>
-                <tr>
+                <tr><th class="num">S.No</th>
                     <th>Out no.</th><th>Status</th><th>Sent on</th><th>Quotation</th><th>Customer</th><th>Work</th>
                     <th>Vendor</th><th>Details</th><th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">Amount ₹</th>
                     <th>Expected</th><th>Received</th><th class="num">Days out</th><th>Bill no.</th><th></th>
@@ -50,7 +50,7 @@
             </thead>
             <tbody>
             {% for w in page %}
-                <tr class="clickable{% if w.late %} row-late{% endif %}" data-href="{% url 'erp:outsource_edit' w.pk %}">
+                <tr class="clickable{% if w.late %} row-late{% endif %}" data-href="{% url 'erp:outsource_edit' w.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:outsource_edit' w.pk %}"><strong>{{ w.out_no }}</strong></a></td>
                     <td>
                         {% if can_edit %}
@@ -82,7 +82,7 @@
                     <td class="nowrap">{% if can_edit %}<a href="{% url 'erp:outsource_edit' w.pk %}">Edit</a>{% endif %}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="16" class="empty">Nothing sent outside{% if f.q or f.status or f.work or f.vendor or f.job %} for this search{% endif %}. {% if can_edit %}<a href="{% url 'erp:outsource_create' %}">Send out the first work</a>.{% endif %}</td></tr>
+                <tr><td colspan="17" class="empty">Nothing sent outside{% if f.q or f.status or f.work or f.vendor or f.job %} for this search{% endif %}. {% if can_edit %}<a href="{% url 'erp:outsource_create' %}">Send out the first work</a>.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>

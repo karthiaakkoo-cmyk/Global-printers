@@ -24,6 +24,8 @@
             </div>
             {% include 'erp/partials/field.html' with field=form.product_type %}
             {% include 'erp/partials/field.html' with field=form.job_kind %}
+            {% include 'erp/partials/field.html' with field=form.processing_type %}
+            {% include 'erp/partials/field.html' with field=form.plate_type %}
         </div>
     </section>
 
@@ -33,8 +35,8 @@
         <div class="jc-scroll">
         <table class="jc-table">
             <thead><tr>
-                <th class="jc-sno">S.No</th><th class="jc-wide">Item <span class="req">*</span></th><th>Size</th><th>Paper</th><th>GSM</th>
-                <th>Qty (copies) <span class="req">*</span></th><th>Price ₹ (all copies)</th><th>GST %</th><th>Your cost ₹</th>
+                <th class="jc-sno">S.No</th><th class="jc-wide">Material name <span class="req">*</span></th><th>Colour</th><th>Size</th><th>Paper size</th><th>Side</th><th>Paper</th><th>GSM</th>
+                <th>Qty (copies) <span class="req">*</span></th><th>Sheets</th><th>Price ₹ (all copies)</th><th>GST %</th><th>Your cost ₹</th>
             </tr></thead>
             <tbody><tr>
                 <td class="jc-sno">1</td>
@@ -43,6 +45,9 @@
                 {% endfor %}
             </tr></tbody>
         </table>
+        </div>
+        <div class="jc-paper-more">
+            {% include 'erp/partials/field.html' with field=form.paper_details %}
         </div>
         <!-- Live totals (erp.js) -->
         <div class="jo-totals" id="jobPreview" aria-live="polite">

@@ -138,6 +138,7 @@ def customer_detail(request, pk):
     fields, filled = len(asked), sum(1 for v in asked if v)
     limit = customer.credit_limit or ZERO
     name = customer.name
+    rates = list(customer.rates.select_related('product_type'))     # Rate master (set on the customer form)
     return render(request, 'erp/master/customer_detail.html', {
         'c': customer, 'initials': ''.join(w[0] for w in name.split()[:2]).upper() or '?',
         'kpi': {'total': total, 'received': received, 'balance': balance, 'jobs': len(billed),
@@ -153,7 +154,9 @@ def customer_detail(request, pk):
         'filled': filled, 'fields': fields, 'filled_pct': round(filled / fields * 100) if fields else 0,
         'complete_dash': round((filled / fields if fields else 0) * 113.1, 1),
         'events': events[:12], 'jobs': jobs[:50], 'payments': payments[:50], 'cards': cards[:30], 'leads': leads[:30],
-        'counts': {'jobs': len(jobs), 'payments': len(payments), 'cards': len(cards), 'leads': len(leads)},
+        'counts': {'jobs': len(jobs), 'payments': len(payments), 'cards': len(cards), 'leads': len(leads),
+                   'rates': len(rates)},
+        'rates': rates, 'rate_history': customer.rate_history.select_related('product_type', 'changed_by')[:20],
         'can_edit': request.erp_permission != UserProfile.VIEW,
     })
 

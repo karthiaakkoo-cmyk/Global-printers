@@ -3,72 +3,81 @@
 
 {% block title %}Cutting{% endblock %}
 {% block heading %}Cutting{% endblock %}
-{% block subheading %}Printed jobs waiting for cutting. Change the Status: Running starts the cutting, On hold asks why, Cut ✓ sends the job to Binding{% endblock %}
+{% block subheading %}{% if tab == 'before' %}Sheets to cut to size before printing. Cut ✓ sends the job to the Printing screen{% elif tab == 'die' %}Printed covers waiting for die cutting. Cut ✓ sends the job to Binding{% else %}Printed jobs waiting for cutting. Change the Status: Running starts the cutting, On hold asks why, Cut ✓ sends the job to Binding{% endif %}{% endblock %}
 
 {% block content %}
+{# Three tabs: Before printing and After printing (job card ticks), Die cutting (Cover job cards) #}
+<nav class="cut-tabs" aria-label="Cutting">
+    <a href="?tab=before" class="cut-tab{% if tab == 'before' %} is-on{% endif %}"{% if tab == 'before' %} aria-current="page"{% endif %}>Before printing <span class="cut-count">{{ tab_counts.before }}</span></a>
+    <a href="?tab=after" class="cut-tab{% if tab == 'after' %} is-on{% endif %}"{% if tab == 'after' %} aria-current="page"{% endif %}>After printing <span class="cut-count">{{ tab_counts.after }}</span></a>
+    <a href="?tab=die" class="cut-tab{% if tab == 'die' %} is-on{% endif %}"{% if tab == 'die' %} aria-current="page"{% endif %}>Die cutting <span class="cut-count">{{ tab_counts.die }}</span></a>
+</nav>
+
 <div class="kpis">
-    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Waiting for cutting</span><span class="kpi-value">{{ waiting|length }}</span><span class="kpi-note"><a href="?show=waiting">printed</a></span></div>
-    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='list' %}</span><span class="kpi-label">On the cutter</span><span class="kpi-value">{{ running|length }}</span><span class="kpi-note"><a href="?show=cutting">cutting now</a></span></div>
-    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Cut today</span><span class="kpi-value">{{ done|length }}</span><span class="kpi-note"><a href="?show=cut">sent to binding</a></span></div>
-    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">Still printing</span><span class="kpi-value">{{ printing }}</span><span class="kpi-note">coming next</span></div>
+    <div class="kpi kpi-blue"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='file' %}</span><span class="kpi-label">Waiting for {% if tab == 'die' %}die {% endif %}cutting</span><span class="kpi-value">{{ waiting|length }}</span><span class="kpi-note"><a href="?tab={{ tab }}&amp;show=waiting">{% if tab == 'before' %}design approved{% else %}printed{% endif %}</a></span></div>
+    <div class="kpi kpi-purple"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='list' %}</span><span class="kpi-label">On the cutter</span><span class="kpi-value">{{ running|length }}</span><span class="kpi-note"><a href="?tab={{ tab }}&amp;show=cutting">cutting now</a></span></div>
+    <div class="kpi kpi-green"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='trend' %}</span><span class="kpi-label">Cut today</span><span class="kpi-value">{{ done|length }}</span><span class="kpi-note"><a href="?tab={{ tab }}&amp;show=cut">sent to {% if tab == 'before' %}printing{% else %}binding{% endif %}</a></span></div>
+    <div class="kpi kpi-red"><span class="kpi-ico">{% include 'erp/partials/icon.html' with name='printer' %}</span><span class="kpi-label">{% if tab == 'before' %}Not yet sent to printing{% else %}Still printing{% endif %}</span><span class="kpi-value">{{ printing }}</span><span class="kpi-note">coming next</span></div>
 </div>
 
 <section class="panel">
-    <div class="panel-head"><h2 class="panel-title">Cutting</h2></div>
+    <div class="panel-head"><h2 class="panel-title">{% if tab == 'die' %}Die cutting{% else %}Cutting {% if tab == 'before' %}before{% else %}after{% endif %} printing{% endif %}</h2></div>
 
     <form method="get" class="filters">
+        <input type="hidden" name="tab" value="{{ tab }}">
         <input type="search" name="q" value="{{ q }}" placeholder="Search card no., job, customer..." aria-label="Search">
         <select name="show" aria-label="Show">
             <option value="">All</option>
             <option value="cutting" {% if show == 'cutting' %}selected{% endif %}>On the cutter</option>
-            <option value="waiting" {% if show == 'waiting' %}selected{% endif %}>Waiting for cutting</option>
+            <option value="waiting" {% if show == 'waiting' %}selected{% endif %}>Waiting</option>
             <option value="cut" {% if show == 'cut' %}selected{% endif %}>Cut</option>
         </select>
         <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-        <a href="{% url 'erp:cutting_desk' %}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
+        <a href="?tab={{ tab }}" class="btn btn-ghost btn-sm btn-clear">Clear</a>
     </form>
 
     <div class="table-wrap">
         <table class="table sheet dk-table">
             <thead>
-                <tr>
-                    <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th><th class="num">Good copies</th>
+                <tr><th class="num">S.No</th>
+                    <th>Job card</th><th>Status</th><th>Needed by</th><th>Job</th><th>Customer</th>
+                    <th class="num">{% if tab == 'before' %}No. of copies{% else %}Good copies{% endif %}</th>
                     <th>Cutting notes</th><th class="num">Cut qty</th><th></th>
                 </tr>
             </thead>
             <tbody>
             {% for c in page %}
-                <tr class="clickable{% if c.late and c.stage == 'printed' or c.late and c.stage == 'cutting' %} row-late{% endif %}{% if c.stage != 'printed' and c.stage != 'cutting' %} dk-row-done{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}">
+                <tr class="clickable{% if c.late and c.x_state != 'done' %} row-late{% endif %}{% if c.x_state == 'done' %} dk-row-done{% endif %}" data-href="{% url 'erp:jobcard_detail' c.pk %}"><td class="num muted sno">{{ page.start_index|add:forloop.counter0 }}</td>
                     <td><a href="{% url 'erp:jobcard_detail' c.pk %}"><strong>{{ c.card_no }}</strong></a></td>
-                    {% if c.stage == 'printed' and can_edit %}
+                    {% if c.x_state == 'waiting' and can_edit %}
                     <td><select name="to" form="cw-{{ c.pk }}" class="dk-in dk-short dk-status dk-st-ready" data-autosubmit data-no-search aria-label="Status of {{ c.card_no }}">
                             {% for code, label in wait_statuses %}<option value="{{ code }}" {% if code == 'waiting' %}selected{% endif %}>{{ label }}</option>{% endfor %}
                         </select>
-                        <small class="dk-sub">printed {{ c.printed_at|date:"d-m h:i A" }}</small></td>
-                    {% elif c.stage == 'cutting' and can_edit %}
+                        <small class="dk-sub">{% if tab == 'before' %}design approved{% else %}printed {{ c.printed_at|date:"d-m h:i A" }}{% endif %}</small></td>
+                    {% elif c.x_state == 'running' and can_edit %}
                     <td><select name="to" form="cd-{{ c.pk }}" class="dk-in dk-short dk-status {% if c.cut_on_hold %}dk-st-hold{% else %}dk-st-running{% endif %}" data-autosubmit data-hold-ask="{{ c.card_no }}" data-no-search aria-label="Status of {{ c.card_no }}">
                             {% for code, label in statuses %}<option value="{{ code }}" {% if code == 'on_hold' and c.cut_on_hold or code == 'running' and not c.cut_on_hold %}selected{% endif %}>{{ label }}</option>{% endfor %}
                         </select>
-                        <small class="dk-sub">{{ c.cut_by|who }}{% if c.cut_started_at %} · {{ c.cut_started_at|date:"d-m h:i A" }}{% endif %}</small>
+                        <small class="dk-sub">{{ c.x_by|who }}{% if c.x_started_at %} · {{ c.x_started_at|date:"d-m h:i A" }}{% endif %}</small>
                         {% if c.cut_on_hold and c.hold_reason %}<small class="dk-sub dk-hold-note" title="Hold remarks">⏸ {{ c.hold_reason }}</small>{% endif %}</td>
-                    {% elif c.stage == 'printed' %}
+                    {% elif c.x_state == 'waiting' %}
                     <td><span class="dk-stage dk-s-printed">Waiting</span>
-                        <small class="dk-sub">printed {{ c.printed_at|date:"d-m h:i A" }}</small></td>
-                    {% elif c.stage == 'cutting' %}
+                        {% if tab != 'before' %}<small class="dk-sub">printed {{ c.printed_at|date:"d-m h:i A" }}</small>{% endif %}</td>
+                    {% elif c.x_state == 'running' %}
                     <td><span class="dk-stage dk-s-cutting">{% if c.cut_on_hold %}On hold{% else %}On the cutter{% endif %}</span>
-                        <small class="dk-sub">{{ c.cut_by|who }}{% if c.cut_started_at %} · {{ c.cut_started_at|date:"d-m h:i A" }}{% endif %}</small>
+                        <small class="dk-sub">{{ c.x_by|who }}{% if c.x_started_at %} · {{ c.x_started_at|date:"d-m h:i A" }}{% endif %}</small>
                         {% if c.cut_on_hold and c.hold_reason %}<small class="dk-sub dk-hold-note" title="Hold remarks">⏸ {{ c.hold_reason }}</small>{% endif %}</td>
                     {% else %}
-                    <td><span class="dk-stage dk-s-cut">{% if c.no_cutting %}No cutting{% else %}Cut{% endif %}</span>
-                        <small class="dk-sub">{{ c.cut_by|who }} · {{ c.cut_at|date:"d-m h:i A" }}</small></td>
+                    <td><span class="dk-stage dk-s-cut">{% if tab == 'after' and c.no_cutting %}No cutting{% else %}Cut{% endif %}</span>
+                        <small class="dk-sub">{{ c.x_by|who }} · {{ c.x_at|date:"d-m h:i A" }}</small></td>
                     {% endif %}
-                    <td>{% if c.needed_by %}{% if c.stage == 'printed' or c.stage == 'cutting' %}<span class="dk-due{% if c.late %} is-late{% elif c.due_today %} is-today{% endif %}">{% if c.late %}Late · {% elif c.due_today %}Today · {% endif %}{{ c.needed_by|date:"d-m-Y" }}</span>{% else %}{{ c.needed_by|date:"d-m-Y" }}{% endif %}{% else %}—{% endif %}</td>
-                    <td>{{ c.job }}{% if c.size or c.paper_details %}<small class="dk-sub">{{ c.size }}{% if c.paper_details %}{% if c.size %} · {% endif %}{{ c.paper_details|truncatechars:30 }}{% endif %}</small>{% endif %}</td>
+                    <td>{% if c.needed_by %}{% if c.x_state != 'done' %}<span class="dk-due{% if c.late %} is-late{% elif c.due_today %} is-today{% endif %}">{% if c.late %}Late · {% elif c.due_today %}Today · {% endif %}{{ c.needed_by|date:"d-m-Y" }}</span>{% else %}{{ c.needed_by|date:"d-m-Y" }}{% endif %}{% else %}—{% endif %}</td>
+                    <td>{{ c.job }}{% if c.size or c.paper_details %}<small class="dk-sub">{{ c.size }}{% if c.paper_details %}{% if c.size %} · {% endif %}{{ c.paper_details|truncatechars:30 }}{% endif %}</small>{% endif %}{% if c.cover_size_id %}<small class="dk-sub dk-cover">{{ c.cover_size }}{% if c.cover_paper_id %} · {{ c.cover_paper }}{% endif %}{% if c.cover_size.die_size %} · <b>Die {{ c.cover_size.die_size }}</b>{% endif %}{% if c.cover_sheets %} · {{ c.cover_sheets|inr:0 }} sheets{% endif %}</small>{% endif %}{% if c.cut_size_id %}<small class="dk-sub dk-cover">Cut <b>{{ c.cut_size }}</b>{% if c.cut_sheets %} · {{ c.cut_sheets|inr:0 }} sheets{% endif %}</small>{% endif %}</td>
                     <td>{{ c.customer.name }}</td>
-                    <td class="num">{{ c.good_qty|inr:0 }}</td>
+                    <td class="num">{% if tab == 'before' %}{{ c.planned_qty|inr:0 }}{% else %}{{ c.good_qty|inr:0 }}{% endif %}</td>
 
-                    {% if c.stage == 'printed' and can_edit %}
-                    <td><input type="text" name="cut_note" form="cw-{{ c.pk }}" class="dk-in dk-short" maxlength="200" value="{{ c.cut_note }}" placeholder="e.g. 1/4 cut, trim" aria-label="Cutting notes for {{ c.card_no }}"></td>
+                    {% if c.x_state == 'waiting' and can_edit %}
+                    <td><input type="text" name="cut_note" form="cw-{{ c.pk }}" class="dk-in dk-short" maxlength="200" value="{{ c.x_note }}" placeholder="e.g. 1/4 cut, trim" aria-label="Cutting notes for {{ c.card_no }}"></td>
                     <td class="num">—</td>
                     <td class="dk-btns">
                         <form method="post" action="{% url 'erp:cutting_action' c.pk %}" id="cw-{{ c.pk }}">
@@ -78,9 +87,9 @@
                             <button type="submit" name="action" value="start" class="btn btn-primary btn-sm">Start ▶</button>
                         </form>
                     </td>
-                    {% elif c.stage == 'cutting' and can_edit %}
-                    <td><input type="text" name="cut_note" form="cd-{{ c.pk }}" class="dk-in dk-short" maxlength="200" value="{{ c.cut_note }}" aria-label="Cutting notes for {{ c.card_no }}"></td>
-                    <td class="num"><input type="number" name="cut_qty" form="cd-{{ c.pk }}" class="dk-in dk-num" min="0" value="{% if c.cut_qty %}{{ c.cut_qty }}{% endif %}" placeholder="Qty" aria-label="Cut qty of {{ c.card_no }}"></td>
+                    {% elif c.x_state == 'running' and can_edit %}
+                    <td><input type="text" name="cut_note" form="cd-{{ c.pk }}" class="dk-in dk-short" maxlength="200" value="{{ c.x_note }}" aria-label="Cutting notes for {{ c.card_no }}"></td>
+                    <td class="num"><input type="number" name="cut_qty" form="cd-{{ c.pk }}" class="dk-in dk-num" min="0" value="{% if c.x_qty %}{{ c.x_qty }}{% endif %}" placeholder="Qty" aria-label="Cut qty of {{ c.card_no }}"></td>
                     <td class="dk-btns">
                         <form method="post" action="{% url 'erp:cutting_action' c.pk %}" id="cd-{{ c.pk }}">
                             {% csrf_token %}
@@ -91,13 +100,13 @@
                         </form>
                     </td>
                     {% else %}
-                    <td>{{ c.cut_note|default:"—" }}</td>
-                    <td class="num">{% if c.cut_qty %}{{ c.cut_qty|inr:0 }}{% else %}—{% endif %}</td>
-                    <td class="dk-btns">{% if c.stage != 'printed' and c.stage != 'cutting' %}<span class="dk-sub">Now: {{ c.get_stage_display }}</span>{% endif %}</td>
+                    <td>{{ c.x_note|default:"—" }}</td>
+                    <td class="num">{% if c.x_qty %}{{ c.x_qty|inr:0 }}{% else %}—{% endif %}</td>
+                    <td class="dk-btns">{% if c.x_state == 'done' %}<span class="dk-sub">Now: {{ c.get_stage_display }}</span>{% endif %}</td>
                     {% endif %}
                 </tr>
             {% empty %}
-                <tr><td colspan="9" class="empty">{% if q or show %}Nothing matches these filters.{% else %}Nothing to cut. Jobs come here when printing is Done.{% endif %}</td></tr>
+                <tr><td colspan="10" class="empty">{% if q or show %}Nothing matches these filters.{% elif tab == 'die' %}Nothing to die cut. Cover job cards come here when printing is Done.{% elif tab == 'before' %}Nothing to cut before printing. Job cards with "Cutting before printing" ticked come here when they are sent to printing.{% else %}Nothing to cut. Jobs come here when printing is Done.{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>
